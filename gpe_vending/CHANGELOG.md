@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+- Nová záložka „Nákup“: nákupní seznam podle rychlosti prodeje, skladu a stavu automatu; nastavitelný počet dní zásoby.
+- Marže u zboží (prodejní cena z automatu proti průměrné nákupní ceně) a hodnota skladu.
+- Výdejka má důvod (do automatu, odpis, vratka dodavateli, jiné) a tlačítko pro předvyplnění podle toho, co v automatu chybí.
+- Doklady: filtr podle typu, měsíce a zboží; kliknutím na zboží ve skladu se zobrazí jeho pohyby.
+- Nový senzor „Nákupní seznam“; senzor „Sklad“ má navíc atributy `doplnit` a `hodnota`.
+- Nová volba „Jsem plátce DPH“ (ovlivňuje výpočet marže).
+
 ## 0.4.2
 - Přehlednější seznam dokladů: barevné odlišení typu, stornované doklady šedě se štítkem místo přeškrtnutí.
 

@@ -38,6 +38,9 @@ configuration:
   item_sales_sensors:
     name: Today's sales sensor per product
     description: Adds dozens of entities.
+  vat_payer:
+    name: VAT payer
+    description: "Affects margin on the Stock page. On: sale and purchase prices are compared excluding VAT. Off: including VAT."
   login_attempts:
     name: Login attempts
   mqtt_host:

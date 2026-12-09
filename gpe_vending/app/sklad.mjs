@@ -7,9 +7,12 @@ import { fileURLToPath } from 'node:url';
 const TYPES = { prijem: 'P', vydej: 'V', inventura: 'I' };
 const INGRESS_IP = '172.30.32.2'; // odtud chodí požadavky z Home Assistantu
 
-export async function startSklad({ file, port, open = false, log = console.log, onChange = () => {}, hooks = {} }) {
-  let db = { doklady: [], zbozi: [], automat: {}, cisla: {} };
-  try { db = { ...db, ...JSON.parse(await readFile(file, 'utf8')) }; } catch (e) {
+const DUVODY = { automat: 'Do automatu', odpis: 'Odpis', vratka: 'Vratka dodavateli', jine: 'Jiné' };
+const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+export async function startSklad({ file, port, open = false, log = console.log, onChange = () => {}, hooks = {}, vatPayer = true }) {
+  let db = { doklady: [], zbozi: [], automat: {}, cisla: {}, prodeje: {}, mesic: null, nastaveni: { cilDni: 14 } };
+  try { db = { ...db, ...JSON.parse(await readFile(file, 'utf8')) }; db.nastaveni = { cilDni: 14, ...db.nastaveni }; } catch (e) {
     if (e.code !== 'ENOENT') throw new Error(`Soubor skladu ${file} nejde přečíst (${e.message}). Neměním ho – oprav ho nebo obnov ze zálohy.`);
   }
 
@@ -45,21 +48,71 @@ export async function startSklad({ file, port, open = false, log = console.log, 
   }
   const round2 = (n) => Math.round(n * 100) / 100;
 
+  // Rychlost prodeje (ks/den) a poslední prodejní cena z uložené historie prodejů automatu.
+  function salesStats() {
+    const today = new Date();
+    const tKey = ymd(today);
+    const from = new Date(today); from.setDate(from.getDate() - 14);
+    const days = Object.keys(db.prodeje).filter((d) => d >= ymd(from) && d < tKey).sort();
+    const sum = (keys) => { const o = {}; for (const k of keys) for (const [n, [ks]] of Object.entries(db.prodeje[k] ?? {})) o[n] = (o[n] ?? 0) + ks; return o; };
+    let ks = {}, dni = 0, zaklad = 'zatím nejsou žádné prodeje';
+    const span = days.length ? Math.round((new Date(tKey) - new Date(days[0])) / 864e5) : 0;
+    const m = db.mesic && db.mesic.od === tKey.slice(0, 8) + '01' ? db.mesic : null;
+    if (span >= 7) { ks = sum(days); dni = span; zaklad = `prodeje za posledních ${span} dní`; }
+    else if (m && today.getDate() >= 3) { for (const [n, [k]] of Object.entries(m.polozky)) ks[n] = k; dni = today.getDate(); zaklad = `prodeje za tento měsíc (${dni} dní)`; }
+    else if (span >= 1) { ks = sum(days); dni = span; zaklad = `prodeje za ${span === 1 ? 'poslední den' : `poslední ${span} dny`} – odhad se zpřesní`; }
+    else if (db.prodeje[tKey]) { ks = sum([tKey]); dni = 1; zaklad = 'jen dnešní prodeje – odhad se zpřesní'; }
+    // Prodejní cena: nejnovější den, kdy se zboží prodalo.
+    const cena = {};
+    const sources = [...Object.keys(db.prodeje).sort().reverse().map((k) => db.prodeje[k]), m?.polozky ?? {}];
+    for (const src of sources) for (const [n, [k, t]] of Object.entries(src)) if (!(n in cena) && k > 0 && t > 0) cena[n] = round2(t / k);
+    return { ks, dni, zaklad, cena };
+  }
+
   function overview() {
     const s = stock();
     const avg = avgPrices();
+    const st = salesStats();
+    const cil = db.nastaveni.cilDni;
     const names = new Set([...Object.keys(db.automat), ...db.zbozi, ...Object.keys(s)]);
-    return [...names].sort((a, b) => a.localeCompare(b, 'cs')).map((nazev) => ({
-      nazev, sklad: s[nazev] ?? 0,
-      vAutomatu: nazev in db.automat, chybi: db.automat[nazev]?.chybi ?? null,
-      prumCena: avg[nazev]?.ks ? round2(avg[nazev].suma / avg[nazev].ks) : null,
-      posledniCena: avg[nazev]?.posledni ?? null, posledniDph: avg[nazev]?.dph ?? null,
-    }));
+    return [...names].sort((a, b) => a.localeCompare(b, 'cs')).map((nazev) => {
+      const sklad = s[nazev] ?? 0;
+      const a = db.automat[nazev];
+      const prumCena = avg[nazev]?.ks ? round2(avg[nazev].suma / avg[nazev].ks) : null;
+      const dph = avg[nazev]?.dph ?? null;
+      const prodejDen = st.dni ? (st.ks[nazev] ?? 0) / st.dni : null;
+      const zasoba = Math.max(sklad, 0) + (a?.stav ?? 0);
+      // Marže: plátce DPH porovnává ceny bez DPH (prodejní cena z automatu je s DPH), neplátce ceny s DPH.
+      const prodejni = st.cena[nazev] ?? null;
+      let marzeKc = null, marzePct = null;
+      if (prodejni != null && prumCena != null && (dph != null || !vatPayer)) {
+        const prodej = vatPayer ? prodejni / (1 + dph / 100) : prodejni;
+        const nakup = vatPayer ? prumCena : prumCena * (1 + (dph ?? 0) / 100);
+        marzeKc = round2(prodej - nakup); marzePct = prodej > 0 ? Math.round(((prodej - nakup) / prodej) * 1000) / 10 : null;
+      }
+      return {
+        nazev, sklad,
+        vAutomatu: !!a, chybi: a?.chybi ?? null, stavAutomat: a?.stav ?? null,
+        prumCena, posledniCena: avg[nazev]?.posledni ?? null, posledniDph: dph,
+        prodejniCena: prodejni, marzeKc, marzePct,
+        prodejDen: prodejDen == null ? null : Math.round(prodejDen * 100) / 100,
+        vystaciDni: prodejDen > 0 ? Math.round((zasoba / prodejDen) * 10) / 10 : null,
+        koupit: prodejDen > 0 ? Math.max(0, Math.ceil(prodejDen * cil - zasoba)) : 0,
+      };
+    });
   }
+  const stockValue = (z) => round2(z.reduce((a, i) => a + (i.prumCena != null ? Math.max(i.sklad, 0) * i.prumCena : 0), 0));
 
   const summary = () => {
     const z = overview();
-    return { kusu: z.reduce((a, i) => a + i.sklad, 0), polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad, prumerna_cena: i.prumCena })) };
+    const nakup = z.filter((i) => i.koupit > 0).sort((a, b) => (a.vystaciDni ?? 1e9) - (b.vystaciDni ?? 1e9));
+    return {
+      kusu: z.reduce((a, i) => a + i.sklad, 0), hodnota: stockValue(z),
+      polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad, prumerna_cena: i.prumCena })),
+      doplnit: z.filter((i) => i.chybi > 0).sort((a, b) => b.chybi - a.chybi).map((i) => ({ nazev: i.nazev, chybi: i.chybi, sklad: i.sklad })),
+      nakup_pocet: nakup.length, cil_dni: db.nastaveni.cilDni,
+      nakup: nakup.map((i) => ({ nazev: i.nazev, koupit: i.koupit, sklad: i.sklad, v_automatu: i.stavAutomat, vystaci_dni: i.vystaciDni })),
+    };
   };
 
   const fail = (msg) => Object.assign(new Error(msg), { user: true });
@@ -115,6 +168,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       id: `${key}-${String(db.cisla[key]).padStart(4, '0')}`, typ, datum,
       poznamka: String(body.poznamka ?? '').trim().slice(0, 200), polozky,
       ...(typ === 'prijem' && String(body.dodavatel ?? '').trim() ? { dodavatel: String(body.dodavatel).trim().slice(0, 100) } : {}),
+      ...(typ === 'vydej' ? { duvod: DUVODY[body.duvod] ? body.duvod : 'automat' } : {}),
       vytvoreno: new Date().toISOString(), storno: null,
     };
     if (replaced) { replaced.storno = doc.vytvoreno; replaced.nahrazen = doc.id; doc.nahrazuje = replaced.id; }
@@ -125,14 +179,14 @@ export async function startSklad({ file, port, open = false, log = console.log, 
   function csv() {
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
     const cz = (n) => (n == null ? '' : String(round2(n)).replace('.', ','));
-    const rows = [['Doklad', 'Typ', 'Datum', 'Dodavatel', 'Zboží', 'Kusů', 'Cena za kus bez DPH', 'DPH %', 'Celkem bez DPH', 'Celkem s DPH', 'Poznámka', 'Stornováno'].map(q).join(';')];
+    const rows = [['Doklad', 'Typ', 'Důvod výdeje', 'Datum', 'Dodavatel', 'Zboží', 'Kusů', 'Cena za kus bez DPH', 'DPH %', 'Celkem bez DPH', 'Celkem s DPH', 'Poznámka', 'Stornováno'].map(q).join(';')];
     const label = { prijem: 'Příjemka', vydej: 'Výdejka', inventura: 'Inventura' };
     for (const d of db.doklady) {
       for (const p of d.polozky) {
         const ks = d.typ === 'vydej' ? -p.ks : p.ks;
         const bez = p.cena == null ? null : p.ks * p.cena;
         const s = bez == null || p.dph == null ? null : bez * (1 + p.dph / 100);
-        rows.push([d.id, label[d.typ], d.datum, d.dodavatel, p.nazev, ks, cz(p.cena), cz(p.dph), cz(bez), cz(s), d.poznamka, d.storno ? 'ano' : ''].map(q).join(';'));
+        rows.push([d.id, label[d.typ], d.typ === 'vydej' ? DUVODY[d.duvod ?? 'automat'] : '', d.datum, d.dodavatel, p.nazev, ks, cz(p.cena), cz(p.dph), cz(bez), cz(s), d.poznamka, d.storno ? 'ano' : ''].map(q).join(';'));
       }
     }
     return '﻿' + rows.join('\r\n') + '\r\n';
@@ -159,7 +213,10 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       if (req.method === 'GET' && path === '/') return send(200, page, 'text/html; charset=utf-8');
       if (req.method === 'GET' && path === '/api/stav') {
         const dodavatele = [...new Set(db.doklady.map((d) => d.dodavatel).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'cs'));
-        return send(200, { zbozi: overview(), doklady: [...db.doklady].reverse(), dodavatele, automatStazeno: db.automatStazeno ?? null, stahovani: hooks.status?.() ?? { bezi: false, chyba: null } });
+        const zbozi = overview();
+        const st = salesStats();
+        return send(200, { zbozi, doklady: [...db.doklady].reverse(), dodavatele, automatStazeno: db.automatStazeno ?? null,
+          hodnotaSkladu: stockValue(zbozi), cilDni: db.nastaveni.cilDni, zakladProdeju: st.zaklad, platceDph: vatPayer, duvody: DUVODY, stahovani: hooks.status?.() ?? { bezi: false, chyba: null } });
       }
       if (req.method === 'GET' && path === '/export.csv') {
         return send(200, csv(), 'text/csv; charset=utf-8', { 'Content-Disposition': 'attachment; filename="sklad-doklady.csv"' });
@@ -187,6 +244,13 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         log('Sklad: ruční načtení zboží z automatu');
         return send(200, { ok: true });
       }
+      if (req.method === 'POST' && path === '/api/nastaveni') {
+        const n = Number((await readJson(req)).cilDni);
+        if (!Number.isInteger(n) || n < 1 || n > 180) throw fail('Počet dní musí být celé číslo od 1 do 180.');
+        db.nastaveni.cilDni = n;
+        await save(); onChange(summary());
+        return send(200, { ok: true });
+      }
       if (req.method === 'POST' && path === '/api/zbozi') {
         const nazev = String((await readJson(req)).nazev ?? '').trim().slice(0, 80);
         if (!nazev) throw fail('Chybí název zboží.');
@@ -207,10 +271,17 @@ export async function startSklad({ file, port, open = false, log = console.log, 
   return {
     summary,
     // Po každém stažení: seznam zboží v automatu a kolik kusů v něm chybí (jen pro informaci ve formuláři).
-    async setMachineItems(items) {
+    // prodeje: { dnes: {nazev: [ks, tržba]}, vcera?: {...}, mesic?: {...} } – ukládá se historie po dnech pro nákupní seznam.
+    async setMachineItems(items, prodeje = {}) {
       db.automat = items;
       db.automatStazeno = new Date().toISOString();
-      await save();
+      const now = new Date();
+      if (prodeje.dnes) db.prodeje[ymd(now)] = prodeje.dnes;
+      if (prodeje.vcera) { const y = new Date(now); y.setDate(y.getDate() - 1); db.prodeje[ymd(y)] = prodeje.vcera; }
+      if (prodeje.mesic) db.mesic = { od: ymd(now).slice(0, 8) + '01', polozky: prodeje.mesic };
+      const limit = new Date(now); limit.setDate(limit.getDate() - 120);
+      for (const k of Object.keys(db.prodeje)) if (k < ymd(limit)) delete db.prodeje[k];
+      await save(); onChange(summary());
     },
     close: () => server.close(),
   };

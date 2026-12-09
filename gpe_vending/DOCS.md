@@ -55,7 +55,8 @@ Slouží k vedení zásob, kterými automat doplňuješ. Všechno se zadává ru
 
 - **Příjemka** – zboží, které přibylo do skladu. Nepovinně dodavatel, cena za kus bez DPH a sazba DPH;
   z řádků s cenou se počítá průměrná nákupní cena zboží, řádky bez ceny se do ní nepočítají.
-- **Výdejka** – zboží, které jsi ze skladu odnesl do automatu.
+- **Výdejka** – zboží, které ze skladu ubylo; u dokladu zvolíš důvod (do automatu, odpis, vratka dodavateli, jiné).
+  Tlačítko „Předvyplnit“ jen navrhne počty podle toho, co v automatu chybí – uložíš je až ty.
 - **Inventura** – napíšeš skutečný počet kusů, rozdíl se zapíše sám.
 - **Doklady** – historie; doklad jde opravit (původní se stornuje a nahradí) nebo stornovat. Nic se nemaže.
 
@@ -63,6 +64,15 @@ Seznam zboží se bere z automatu (tlačítkem „Načíst teď“ ho stáhneš 
 kolik kusů v automatu chybí. Data jsou v souboru `sklad.json` ve složce nastavení doplňku
 (`addon_configs`), jsou součástí zálohy doplňku a jdou stáhnout jako CSV.
 
+**Nákup** – nákupní seznam. Doplněk si ukládá prodeje po dnech a počítá, kolik kusů se čeho prodá za den.
+Doporučí dokoupit tolik, aby sklad spolu s obsahem automatu vystačil na zvolený počet dní (výchozí 14).
+Dokud není aspoň týden vlastní historie, počítá se z prodejů za tento měsíc (pokud je zapnutý senzor
+„Tržba tento měsíc“), jinak z toho, co je k dispozici.
+
+**Marže** – u zboží s nákupní cenou: prodejní cena z automatu minus průměrná nákupní cena, v Kč a v % z prodejní ceny.
+Plátce DPH (volba v nastavení) porovnává ceny bez DPH, neplátce ceny s DPH. **Hodnota skladu** = kusy × průměrná nákupní cena bez DPH.
+
+Senzor **Nákupní seznam** ukazuje počet druhů zboží k nákupu (rozpis v atributu `polozky`).
 Senzor **Sklad** (zařízení GPE Vending) ukazuje celkový počet kusů, v atributu `polozky` je rozpis po zboží.
 
 ## Příklad upozornění

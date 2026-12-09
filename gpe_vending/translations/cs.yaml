@@ -41,6 +41,9 @@ configuration:
   item_sales_sensors:
     name: Senzor dnešního prodeje pro každé zboží
     description: Vytvoří pro každou položku senzor s počtem prodaných kusů za dnešek (tržba v atributech). Přidá desítky entit.
+  vat_payer:
+    name: Jsem plátce DPH
+    description: "Ovlivňuje výpočet marže na stránce Sklad. Plátce: porovnává se prodejní a nákupní cena bez DPH. Neplátce: porovnávají se ceny s DPH."
   login_attempts:
     name: Počet pokusů o přihlášení
     description: Přihlášení na portálu občas napoprvé selže; každý pokus běží v čistém prohlížeči.

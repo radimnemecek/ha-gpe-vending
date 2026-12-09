@@ -85,7 +85,7 @@ try {
     file: process.env.SKLAD_FILE || '/config/sklad.json',
     port: Number(process.env.SKLAD_PORT) || 8099,
     open: process.env.SKLAD_OPEN === '1',
-    log, onChange: (s) => publishSklad(s), hooks: skladHooks,
+    log, onChange: (s) => publishSklad(s), hooks: skladHooks, vatPayer: opt.vat_payer ?? true,
   });
 } catch (e) { log('CHYBA: Stránku Sklad se nepodařilo spustit:', e.message); }
 
@@ -145,7 +145,8 @@ async function publishBridgeDiscovery() {
     ['sensor', 'last_update', { name: 'Poslední aktualizace', device_class: 'timestamp', entity_category: 'diagnostic', state_topic: BRIDGE_STATE, value_template: '{{ value_json.last_update }}' }],
     ['binary_sensor', 'problem', { name: 'Chyba stahování', device_class: 'problem', entity_category: 'diagnostic', state_topic: BRIDGE_STATE, value_template: "{{ 'ON' if value_json.error else 'OFF' }}", json_attributes_topic: BRIDGE_STATE, json_attributes_template: "{{ {'chyba': value_json.error, 'posledni_pokus': value_json.last_attempt} | tojson }}" }],
   ];
-  if (sklad) ents.push(['sensor', 'sklad', { name: 'Sklad', unit_of_measurement: 'ks', state_class: 'measurement', icon: 'mdi:warehouse', state_topic: SKLAD_STATE, value_template: '{{ value_json.kusu }}', json_attributes_topic: SKLAD_STATE, json_attributes_template: "{{ {'polozky': value_json.polozky} | tojson }}" }]);
+  if (sklad) ents.push(['sensor', 'sklad', { name: 'Sklad', unit_of_measurement: 'ks', state_class: 'measurement', icon: 'mdi:warehouse', state_topic: SKLAD_STATE, value_template: '{{ value_json.kusu }}', json_attributes_topic: SKLAD_STATE, json_attributes_template: "{{ {'polozky': value_json.polozky, 'doplnit': value_json.doplnit, 'hodnota': value_json.hodnota} | tojson }}" }]);
+  if (sklad) ents.push(['sensor', 'nakup', { name: 'Nákupní seznam', state_class: 'measurement', icon: 'mdi:cart-arrow-down', state_topic: SKLAD_STATE, value_template: '{{ value_json.nakup_pocet }}', json_attributes_topic: SKLAD_STATE, json_attributes_template: "{{ {'polozky': value_json.nakup, 'cil_dni': value_json.cil_dni} | tojson }}" }]);
   for (const [comp, key, c] of ents) {
     const t = `${discoveryPrefix}/${comp}/gpe_vending_bridge/${key}/config`;
     bridgeTopics.add(t);
@@ -284,9 +285,21 @@ async function cycle(forced = false) {
     // Seznam zboží a kolik kusů v automatech chybí – jen pro informaci ve formuláři skladu.
     const inMachines = {};
     for (const { st } of states) for (const i of Object.values(st.items)) {
-      inMachines[i.name] = { chybi: (inMachines[i.name]?.chybi ?? 0) + i.chybi };
+      const x = (inMachines[i.name] ??= { chybi: 0, stav: 0, kapacita: 0 });
+      x.chybi += i.chybi; x.stav += i.stav; x.kapacita += i.kapacita;
     }
-    await sklad.setMachineItems(inMachines).catch((e) => log('Sklad – nelze uložit seznam zboží:', e.message));
+    // Prodeje po zboží (součet přes automaty) – sklad si z nich vede historii pro nákupní seznam a marže.
+    const sumSales = (pick) => {
+      let any = false; const o = {};
+      for (const { st } of states) { const l = pick(st); if (!l) continue; any = true; for (const i of l) { const x = (o[i.nazev] ??= [0, 0]); x[0] += i.ks; x[1] += i.trzba; } }
+      return any ? o : undefined;
+    };
+    const prodeje = {
+      dnes: wantToday ? sumSales((st) => st.sales_items) : undefined,
+      vcera: sumSales((st) => st.periods.vcera?.stazeno && st.periods.vcera.polozky),
+      mesic: sumSales((st) => st.periods.tento_mesic?.stazeno && st.periods.tento_mesic.polozky),
+    };
+    await sklad.setMachineItems(inMachines, prodeje).catch((e) => log('Sklad – nelze uložit seznam zboží:', e.message));
   }
   const sendDiscovery = async () => {
     const topics = new Set(bridgeTopics);
