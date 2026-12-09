@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+- Neplátce DPH (vypnutá volba „plátce DPH“): hodnota skladu, hodnota zboží v automatu, průměrná nákupní cena
+  i marže se počítají z nákupních cen s DPH.
+
 ## 0.6.0
 - Sklad: doplněk stahuje z portálu záznamy o doplnění automatu (Zařízení → Doplnění) a v záložce „Nový doklad“
   je nabízí k zapsání. Zaškrtneš jedno nebo víc doplnění a vytvoříš z nich koncept výdejky; doplněné a odebrané

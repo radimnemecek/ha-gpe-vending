@@ -72,8 +72,8 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       if (d.storno || d.typ !== 'prijem') continue;
       for (const p of d.polozky) {
         if (p.cena == null) continue;
-        const x = (a[p.nazev] ??= { ks: 0, suma: 0, posledni: null, dph: null });
-        x.ks += p.ks; x.suma += p.ks * p.cena; x.posledni = p.cena; x.dph = p.dph ?? null;
+        const x = (a[p.nazev] ??= { ks: 0, suma: 0, sumaS: 0, posledni: null, dph: null });
+        x.ks += p.ks; x.suma += p.ks * p.cena; x.sumaS += p.ks * p.cena * (1 + (p.dph ?? 0) / 100); x.posledni = p.cena; x.dph = p.dph ?? null;
       }
     }
     return a;
@@ -112,6 +112,9 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       const a = db.automat[nazev];
       const prumCena = avg[nazev]?.ks ? round2(avg[nazev].suma / avg[nazev].ks) : null;
       const dph = avg[nazev]?.dph ?? null;
+      // Náklad na kus: plátce DPH počítá bez DPH, neplátce s DPH (DPH si nemůže odečíst).
+      const prumCenaSDph = avg[nazev]?.ks ? round2(avg[nazev].sumaS / avg[nazev].ks) : null;
+      const naklad = vatPayer ? prumCena : prumCenaSDph;
       const prodejDen = st.dni ? (st.ks[nazev] ?? 0) / st.dni : null;
       const zasoba = Math.max(sklad, 0) + (a?.stav ?? 0);
       const doporuceno = prodejDen > 0 ? Math.max(0, Math.ceil(prodejDen * cil - zasoba)) : 0;
@@ -120,13 +123,13 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       let marzeKc = null, marzePct = null;
       if (prodejni != null && prumCena != null && (dph != null || !vatPayer)) {
         const prodej = vatPayer ? prodejni / (1 + dph / 100) : prodejni;
-        const nakup = vatPayer ? prumCena : prumCena * (1 + (dph ?? 0) / 100);
+        const nakup = naklad;
         marzeKc = round2(prodej - nakup); marzePct = prodej > 0 ? Math.round(((prodej - nakup) / prodej) * 1000) / 10 : null;
       }
       return {
         nazev, sklad,
         vAutomatu: !!a, chybi: a?.chybi ?? null, stavAutomat: a?.stav ?? null,
-        prumCena, posledniCena: avg[nazev]?.posledni ?? null, posledniDph: dph,
+        prumCena, prumCenaSDph, naklad, posledniCena: avg[nazev]?.posledni ?? null, posledniDph: dph,
         prodejniCena: prodejni, marzeKc, marzePct,
         prodejDen: prodejDen == null ? null : Math.round(prodejDen * 100) / 100,
         vystaciDni: prodejDen > 0 ? Math.round((zasoba / prodejDen) * 10) / 10 : null,
@@ -135,15 +138,15 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       };
     });
   }
-  const machineValue = (z) => round2(z.reduce((a, i) => a + (i.prumCena != null ? (i.stavAutomat ?? 0) * i.prumCena : 0), 0));
-  const stockValue = (z) => round2(z.reduce((a, i) => a + (i.prumCena != null ? Math.max(i.sklad, 0) * i.prumCena : 0), 0));
+  const machineValue = (z) => round2(z.reduce((a, i) => a + (i.naklad != null ? (i.stavAutomat ?? 0) * i.naklad : 0), 0));
+  const stockValue = (z) => round2(z.reduce((a, i) => a + (i.naklad != null ? Math.max(i.sklad, 0) * i.naklad : 0), 0));
 
   const summary = () => {
     const z = overview();
     const nakup = z.filter((i) => i.koupit > 0).sort((a, b) => (a.vystaciDni ?? 1e9) - (b.vystaciDni ?? 1e9));
     return {
       kusu: z.reduce((a, i) => a + i.sklad, 0), hodnota: stockValue(z), hodnota_automat: machineValue(z), hodnota_celkem: round2(stockValue(z) + machineValue(z)),
-      polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad, prumerna_cena: i.prumCena })),
+      polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad, prumerna_cena: i.naklad })),
       doplnit: z.filter((i) => i.chybi > 0).sort((a, b) => b.chybi - a.chybi).map((i) => ({ nazev: i.nazev, chybi: i.chybi, sklad: i.sklad })),
       nakup_pocet: nakup.length, nesparovana_doplneni: db.doplneni.filter(refillOpen).length, cil_dni: db.nastaveni.cilDni,
       nakup: nakup.map((i) => ({ nazev: i.nazev, koupit: i.koupit, doporuceno: i.doporuceno, sklad: i.sklad, v_automatu: i.stavAutomat, vystaci_dni: i.vystaciDni })),

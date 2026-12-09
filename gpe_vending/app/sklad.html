@@ -289,7 +289,7 @@ function renderSklad() {
   $('#hodnota-automat').textContent = kc(data.hodnotaAutomat ?? 0);
   $('#hodnota-celkem').textContent = kc((data.hodnotaSkladu ?? 0) + (data.hodnotaAutomat ?? 0));
   const inMachine = data.zbozi.filter((z) => z.stavAutomat > 0), pricedM = inMachine.filter((z) => z.prumCena != null).length;
-  $('#hodnota-info').textContent = `Bez DPH, podle průměrných nákupních cen. Cenu má ${priced} z ${inStock} druhů zboží ve skladu a ${pricedM} z ${inMachine.length} v automatu; zboží bez ceny se nepočítá.`;
+  $('#hodnota-info').textContent = `${data.platceDph ? 'Bez DPH' : 'S DPH'}, podle průměrných nákupních cen. Cenu má ${priced} z ${inStock} druhů zboží ve skladu a ${pricedM} z ${inMachine.length} v automatu; zboží bez ceny se nepočítá.`;
   const q = $('#hledat-sklad').value.trim();
   const list = $('#sklad-list'); list.replaceChildren();
   const rows = data.zbozi.filter((z) => match(z.nazev, q));
@@ -297,7 +297,8 @@ function renderSklad() {
   for (const z of rows) {
     const sub = z.vAutomatu ? (z.chybi > 0 ? `V automatu chybí ${z.chybi} ks` : 'Automat je plný') : 'Není v automatu';
     const lines = [sub];
-    if (z.prumCena != null) lines.push(`Průměrná nákupní cena ${kc(z.prumCena)} bez DPH · DPH ${z.posledniDph != null ? z.posledniDph + ' %' : 'neuvedeno'}`);
+    if (z.prumCena != null) lines.push(data.platceDph ? `Průměrná nákupní cena ${kc(z.prumCena)} bez DPH · DPH ${z.posledniDph != null ? z.posledniDph + ' %' : 'neuvedeno'}`
+      : `Průměrná nákupní cena ${kc(z.prumCenaSDph)} s DPH${z.posledniDph != null ? ` (${z.posledniDph} %)` : ' (sazba neuvedena)'}`);
     if (z.prodejniCena != null) {
       let t = `Prodejní cena ${kc(z.prodejniCena)}`;
       if (z.marzeKc != null) t += ` · marže ${kc(z.marzeKc)}${z.marzePct != null ? ` (${String(z.marzePct).replace('.', ',')} %)` : ''}`;
