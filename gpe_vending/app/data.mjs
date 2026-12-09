@@ -146,19 +146,31 @@ export async function setSalesInterval(page, label) {
 /** Dnešní prodeje – zkratka pro getSales(page, 'Dnes'). */
 export const getTodaySales = (page) => getSales(page, 'Dnes');
 
-/**
- * Prodeje ze Statistik prodejů za zvolený interval.
- * Vrací souhrn za každé zařízení + položky (počet ks, Kč).
- */
+/** Prodeje za jeden interval (viz getSalesMulti). */
 export async function getSales(page, interval = 'Dnes') {
+  return (await getSalesMulti(page, [interval]))[interval];
+}
+
+/**
+ * Prodeje ze Statistik prodejů za víc intervalů na jedno otevření stránky.
+ * Vrací { [interval]: souhrn za každé zařízení + položky (počet ks, Kč) }.
+ * Web si pamatuje poslední zvolený interval – dej 'Dnes' na konec seznamu, ať zůstane nastavený.
+ */
+export async function getSalesMulti(page, intervals) {
   await page.goto(new URL('Machines/SalesStatistics', base()).href, { waitUntil: 'domcontentloaded' });
   // Tabulka může být prázdná (dnes zatím žádný prodej) – čekat jen na hlavičku.
   await waitForTable(page, 'Název zboží', { needRows: false });
   await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
   await page.waitForTimeout(2000);
-  await setSalesInterval(page, interval);
+  const out = {};
+  for (const interval of intervals) {
+    await setSalesInterval(page, interval);
+    out[interval] = parseSales(await readTable(page, 'Název zboží'), interval);
+  }
+  return out;
+}
 
-  const t = await readTable(page, 'Název zboží');
+function parseSales(t, interval) {
   const h = t.headers;
   const cDev = h.indexOf('Zařízení'), cName = h.indexOf('Název zboží'), cCount = h.indexOf('Počet');
   const cSum = h.indexOf('Suma ceny ze zařízení');

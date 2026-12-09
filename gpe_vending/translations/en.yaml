@@ -21,6 +21,9 @@ configuration:
   low_percent:
     name: Low-stock threshold (%)
     description: An item is reported as running low when at most this share of its capacity remains (or it is sold out).
+  sales_periods:
+    name: Revenue sensors per period
+    description: One revenue sensor (CZK) per selected period; item count and per-product breakdown are in attributes. dnes=today (every scan), vcera=yesterday, tento_tyden=this week, tento_mesic=this month (fetched once a day).
   item_stock_sensors:
     name: Stock sensor per product
   item_sales_sensors:

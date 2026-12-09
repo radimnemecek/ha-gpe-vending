@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.0
+- Volba „Senzory tržeb za období“: dnes, včera, tento týden, tento měsíc (rozpis v atributech).
+  Období kromě „dnes“ se stahují jen jednou denně.
+
 ## 0.1.1
 - Výchozí hodnoty: interval 15 min, stahování 07:00–20:30.
 

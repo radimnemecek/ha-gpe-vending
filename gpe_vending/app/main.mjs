@@ -24,7 +24,7 @@ if (!opt.username || !opt.password) {
 process.env.GPE_URL = opt.url.endsWith('/') ? opt.url : opt.url + '/';
 process.env.GPE_OUT ||= '/config/debug';
 const { login } = await import('./gpe.mjs');
-const { listMachines, getStock, getSales } = await import('./data.mjs');
+const { listMachines, getStock, getSalesMulti } = await import('./data.mjs');
 
 const cfg = {
   url: process.env.GPE_URL,
@@ -36,6 +36,18 @@ const cfg = {
 const lowPct = opt.low_percent ?? 30;
 const intervalMin = Math.max(5, opt.scan_interval ?? 15);
 const discoveryPrefix = opt.discovery_prefix || 'homeassistant';
+// Období prodejů: klíč v konfiguraci → popisek na webu, název senzoru, začátek období.
+const startOfDay = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const PERIODS = {
+  dnes: { label: 'Dnes', name: 'Dnešní tržba', key: 'sales_revenue', start: () => startOfDay() },
+  vcera: { label: 'Včera', name: 'Tržba včera', key: 'sales_revenue_vcera', start: () => { const d = startOfDay(); d.setDate(d.getDate() - 1); return d; } },
+  tento_tyden: { label: 'Tento týden', name: 'Tržba tento týden', key: 'sales_revenue_tento_tyden', start: () => { const d = startOfDay(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; } },
+  tento_mesic: { label: 'Tento měsíc', name: 'Tržba tento měsíc', key: 'sales_revenue_tento_mesic', start: () => { const d = startOfDay(); d.setDate(1); return d; } },
+};
+const periods = [...new Set(opt.sales_periods ?? ['dnes'])].filter((p) => PERIODS[p]);
+const wantToday = periods.includes('dnes') || !!opt.item_sales_sensors;
+// Ostatní období se stahují jen 1× denně (a po restartu / tlačítku „Stáhnout teď“).
+const dailyCache = { day: null, data: {} };
 const wantedIds = (opt.machine_ids || []).map(String).map((s) => s.trim()).filter(Boolean);
 
 // ---------- pomocné ----------
@@ -136,8 +148,13 @@ function machineEntities(m, st) {
   add('sensor', 'low_count', { name: 'Docházející položky', state_class: 'measurement', icon: 'mdi:package-variant-closed-remove', value_template: '{{ value_json.low_count }}', ...attrs("{'polozky': value_json.low_items, 'text': value_json.low_text, 'hranice_pct': value_json.low_pct}") });
   add('binary_sensor', 'low', { name: 'Dochází zboží', device_class: 'problem', value_template: "{{ 'ON' if value_json.low_count > 0 else 'OFF' }}", ...attrs("{'polozky': value_json.low_items, 'text': value_json.low_text}") });
   add('sensor', 'empty_count', { name: 'Vyprodané položky', state_class: 'measurement', icon: 'mdi:package-variant-remove', value_template: '{{ value_json.empty_count }}', ...attrs("{'polozky': value_json.empty_items}") });
-  add('sensor', 'sales_revenue', { name: 'Dnešní tržba', device_class: 'monetary', unit_of_measurement: 'CZK', state_class: 'total', last_reset_value_template: '{{ value_json.day_start }}', suggested_display_precision: 0, value_template: '{{ value_json.sales_revenue }}', ...attrs("{'polozky': value_json.sales_items}") });
-  add('sensor', 'sales_count', { name: 'Dnešní prodeje', unit_of_measurement: 'ks', state_class: 'total', last_reset_value_template: '{{ value_json.day_start }}', icon: 'mdi:cart', value_template: '{{ value_json.sales_count }}', ...attrs("{'polozky': value_json.sales_items}") });
+  for (const p of periods) {
+    const P = PERIODS[p];
+    add('sensor', P.key, { name: P.name, device_class: 'monetary', unit_of_measurement: 'CZK', state_class: 'total', last_reset_value_template: `{{ value_json.periods.${p}.od }}`, suggested_display_precision: 0, value_template: `{{ value_json.periods.${p}.trzba }}`, ...attrs(`value_json.periods.${p}`) });
+  }
+  if (periods.includes('dnes')) {
+    add('sensor', 'sales_count', { name: 'Dnešní prodeje', unit_of_measurement: 'ks', state_class: 'total', last_reset_value_template: '{{ value_json.day_start }}', icon: 'mdi:cart', value_template: '{{ value_json.sales_count }}', ...attrs("{'polozky': value_json.sales_items}") });
+  }
   add('binary_sensor', 'connection', { name: 'Připojení', device_class: 'connectivity', entity_category: 'diagnostic', value_template: "{{ 'ON' if value_json.connected else 'OFF' }}" });
   add('sensor', 'status', { name: 'Stav', icon: 'mdi:state-machine', entity_category: 'diagnostic', value_template: '{{ value_json.status }}' });
   add('sensor', 'last_transaction', { name: 'Poslední transakce', device_class: 'timestamp', value_template: '{{ value_json.last_transaction }}' });
@@ -156,8 +173,20 @@ function machineEntities(m, st) {
 }
 
 // ---------- sestavení stavu jednoho automatu ----------
-function buildState(m, stock, sales) {
-  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+function buildState(m, stock, salesByPeriod) {
+  const dayStart = startOfDay();
+  const forMachine = (s) => s?.machines.find((x) => x.machine.includes(`[${m.uid}]`) || x.machine.startsWith(m.acronym + ' ') || x.machine === m.acronym);
+  const sales = salesByPeriod.dnes?.data;
+  const periodState = {};
+  for (const p of periods) {
+    const e = salesByPeriod[p];
+    const pm = forMachine(e?.data);
+    periodState[p] = {
+      trzba: pm?.revenue ?? 0, ks: pm?.count ?? 0,
+      polozky: (pm?.items ?? []).filter((i) => i.count > 0 || i.revenue > 0).sort((a, b) => b.revenue - a.revenue).map((i) => ({ nazev: i.name, ks: i.count, trzba: i.revenue })),
+      od: PERIODS[p].start().toISOString(), stazeno: e?.fetchedAt ?? null,
+    };
+  }
   const inMachine = stock.items.filter((i) => i.inMachine);
   const isLow = (i) => i.current === 0 || i.pct <= lowPct || (i.critical > 0 && i.current <= i.critical);
   const low = inMachine.filter(isLow).sort((a, b) => a.pct - b.pct);
@@ -169,7 +198,7 @@ function buildState(m, stock, sales) {
   }
 
   // Prodeje: řádek zařízení vypadá jako „634960 [634960]“ – párovat podle UID / akronymu.
-  const sm = sales.machines.find((x) => x.machine.includes(`[${m.uid}]`) || x.machine.startsWith(m.acronym + ' ') || x.machine === m.acronym);
+  const sm = forMachine(sales);
   const salesItems = (sm?.items ?? []).filter((i) => i.count > 0 || i.revenue > 0).sort((a, b) => b.revenue - a.revenue);
 
   // Senzory prodejů po položkách: jednou viděná položka zůstává (s nulou), aby entity nemizely.
@@ -190,24 +219,39 @@ function buildState(m, stock, sales) {
     empty_count: empty.length, empty_items: empty.map((i) => i.name),
     sales_count: sm?.count ?? 0, sales_revenue: sm?.revenue ?? 0,
     sales_items: salesItems.map((i) => ({ nazev: i.name, ks: i.count, trzba: i.revenue })),
-    day_start: dayStart.toISOString(),
+    day_start: dayStart.toISOString(), periods: periodState,
     connected: /^připojen/i.test(m.connection), status: m.status || null, last_transaction: m.lastTransaction,
     items, sold,
   };
 }
 
 // ---------- jeden cyklus ----------
-async function cycle() {
+async function cycle(forced = false) {
   const started = new Date();
   log('Stahuji data…');
   const { browser, page } = await login(cfg);
-  let machines, stocks = [], sales;
+  let machines, stocks = [];
+  const sales = {}; // klíč období → { data, fetchedAt }
   try {
     machines = await listMachines(page);
     if (wantedIds.length) machines = machines.filter((m) => wantedIds.includes(m.id) || wantedIds.includes(m.uid));
     if (!machines.length) throw new Error(`Nenalezen žádný automat${wantedIds.length ? ` (machine_ids: ${wantedIds.join(', ')})` : ''}.`);
     for (const m of machines) stocks.push(await getStock(page, m.id));
-    sales = await getSales(page, 'Dnes');
+    // Co stáhnout: „dnes“ vždy, ostatní období jen 1× denně (nebo při vynucení).
+    const today = startOfDay().toDateString();
+    if (dailyCache.day !== today || forced) { dailyCache.day = today; dailyCache.data = {}; }
+    const fresh = periods.filter((p) => p !== 'dnes' && !dailyCache.data[p]);
+    const toFetch = [...fresh, ...(wantToday ? ['dnes'] : [])]; // „Dnes“ poslední – zůstane nastavené na webu
+    if (toFetch.length) {
+      const res = await getSalesMulti(page, toFetch.map((p) => PERIODS[p].label));
+      const now = new Date().toISOString();
+      for (const p of toFetch) {
+        const entry = { data: res[PERIODS[p].label], fetchedAt: now };
+        if (p === 'dnes') sales.dnes = entry; else dailyCache.data[p] = entry;
+      }
+      if (fresh.length) log(`Staženy prodeje za: ${fresh.map((p) => PERIODS[p].label).join(', ')} (1× denně)`);
+    }
+    Object.assign(sales, dailyCache.data);
   } finally {
     await browser.close().catch(() => {});
   }
@@ -247,7 +291,7 @@ async function trigger(forced = false) {
   clearTimeout(timer);
   let ok = true;
   try {
-    await cycle();
+    await cycle(forced);
   } catch (e) {
     ok = false;
     const msg = String(e.message || e).split('\n')[0];
@@ -273,7 +317,7 @@ for (const sig of ['SIGTERM', 'SIGINT']) {
   });
 }
 
-log(`GPE Vending: interval ${intervalMin} min, hranice „dochází“ ${lowPct} %, automaty: ${wantedIds.length ? wantedIds.join(', ') : 'všechny'}`);
+log(`GPE Vending: interval ${intervalMin} min, hranice „dochází“ ${lowPct} %, automaty: ${wantedIds.length ? wantedIds.join(', ') : 'všechny'}, prodeje: ${periods.join(', ') || 'žádné'}`);
 await new Promise((r) => client.once('connect', r));
 await sleep(1000);
 trigger(true);

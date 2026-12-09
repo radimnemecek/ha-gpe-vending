@@ -24,6 +24,7 @@ Vše je na záložce **Konfigurace**:
 | Interval stahování | V minutách (min. 5, doporučeno 15–60) |
 | Stahovat od / do | Denní okno, mimo které se nestahuje |
 | Hranice „dochází“ | Kolik % kapacity už znamená „dochází“ |
+| Senzory tržeb za období | Která období chceš: `dnes`, `vcera`, `tento_tyden`, `tento_mesic` |
 | Senzor skladu pro každé zboží | Senzor s % pro každou položku (výchozí zapnuto) |
 | Senzor dnešního prodeje pro každé zboží | Počet ks za dnešek pro každou položku (výchozí vypnuto) |
 
@@ -39,7 +40,11 @@ Zařízení pro každý automat:
 - **Zaplnění** (%) – celý automat
 - **Dochází zboží** (zap/vyp) a **Docházející položky** (počet; seznam v atributech `polozky` a `text`)
 - **Vyprodané položky**
-- **Dnešní tržba** (Kč) a **Dnešní prodeje** (ks); rozpis po položkách v atributu `polozky`
+- **Dnešní tržba**, **Tržba včera**, **Tržba tento týden**, **Tržba tento měsíc** (Kč) – podle výběru v konfiguraci;
+  atributy `ks`, `polozky` (rozpis po zboží), `od`, `stazeno`. „Dnes“ se stahuje při každé kontrole, ostatní
+  období jednou denně (ráno, po restartu doplňku a po stisku *Stáhnout teď*) – týden a měsíc tedy
+  během dne nezahrnují nejnovější dnešní prodeje.
+- **Dnešní prodeje** (ks)
 - **Připojení**, **Stav**, **Poslední transakce**
 - **Sklad <zboží>** (%) – atributy `stav`, `kapacita`, `chybi`, `dochazi`
 

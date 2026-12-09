@@ -1,5 +1,5 @@
 name: GPE Vending (A5Web)
-version: "0.1.1"
+version: "0.2.0"
 slug: gpe_vending
 description: Sklad a prodeje výdejních automatů z portálu IMA A5Web (gpe.vending.ima.cz) jako entity v Home Assistantu
 url: https://github.com/radimnemecek/ha-gpe-vending
@@ -22,6 +22,8 @@ options:
   active_from: "07:00"
   active_to: "20:30"
   low_percent: 30
+  sales_periods:
+    - dnes
   item_stock_sensors: true
   item_sales_sensors: false
   login_attempts: 4
@@ -35,6 +37,8 @@ schema:
   active_from: match(^([01]\d|2[0-3]):[0-5]\d$)?
   active_to: match(^([01]\d|2[0-3]):[0-5]\d$)?
   low_percent: int(0,100)
+  sales_periods:
+    - list(dnes|vcera|tento_tyden|tento_mesic)
   item_stock_sensors: bool
   item_sales_sensors: bool
   login_attempts: int(1,10)
