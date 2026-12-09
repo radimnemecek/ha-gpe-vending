@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.5.1
+- Záložka Nákup: přepínač místo zaškrtávacího políčka.
+
 ## 0.5.0
 - Nová záložka „Nákup“: nákupní seznam podle rychlosti prodeje, skladu a stavu automatu; nastavitelný počet dní zásoby.
 - Marže u zboží (prodejní cena z automatu proti průměrné nákupní ceně) a hodnota skladu.
