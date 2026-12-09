@@ -1,0 +1,9 @@
+{
+  "name": "gpe-vending-addon",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "mqtt": "5.10.3",
+    "playwright-core": "1.52.0"
+  }
+}

@@ -1,0 +1,41 @@
+configuration:
+  url:
+    name: Portal URL
+    description: A5Web portal address. Usually no need to change.
+  username:
+    name: Username
+  password:
+    name: Password
+  machine_ids:
+    name: Machines (optional)
+    description: Leave empty to load all machines on the account. To limit, enter machine UIDs (e.g. 634960) or the number from the page URL.
+  scan_interval:
+    name: Scan interval (minutes)
+    description: How often to fetch data. Minimum 5 minutes; 15–60 recommended.
+  active_from:
+    name: Fetch from
+    description: Start of the daily fetch window (HH:MM). The "Fetch now" button always works.
+  active_to:
+    name: Fetch until
+    description: End of the daily fetch window (HH:MM). Same as "from" = fetch around the clock.
+  low_percent:
+    name: Low-stock threshold (%)
+    description: An item is reported as running low when at most this share of its capacity remains (or it is sold out).
+  item_stock_sensors:
+    name: Stock sensor per product
+  item_sales_sensors:
+    name: Today's sales sensor per product
+    description: Adds dozens of entities.
+  login_attempts:
+    name: Login attempts
+  mqtt_host:
+    name: MQTT host (optional)
+    description: Only needed if you do not use the Mosquitto add-on.
+  mqtt_port:
+    name: MQTT port
+  mqtt_username:
+    name: MQTT username
+  mqtt_password:
+    name: MQTT password
+  discovery_prefix:
+    name: MQTT discovery prefix

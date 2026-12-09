@@ -1,0 +1,18 @@
+{
+  "name": "gpe-scraper",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "run": "node --env-file=.env run.mjs",
+    "login": "node --env-file=.env login.mjs",
+    "login:headed": "HEADLESS=0 node --env-file=.env login.mjs",
+    "explore": "node --env-file=.env explore.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.49.1"
+  },
+  "devDependencies": {
+    "mqtt": "5.10.3",
+    "aedes": "0.51.3"
+  }
+}

@@ -1,0 +1,45 @@
+name: GPE Vending (A5Web)
+version: "0.1.0"
+slug: gpe_vending
+description: Sklad a prodeje výdejních automatů z portálu IMA A5Web (gpe.vending.ima.cz) jako entity v Home Assistantu
+url: https://github.com/OWNER/ha-gpe-vending
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+services:
+  - mqtt:want
+map:
+  - addon_config:rw
+options:
+  url: https://gpe.vending.ima.cz/
+  username: ""
+  password: ""
+  machine_ids: []
+  scan_interval: 30
+  active_from: "06:00"
+  active_to: "23:00"
+  low_percent: 30
+  item_stock_sensors: true
+  item_sales_sensors: false
+  login_attempts: 4
+schema:
+  url: url
+  username: str
+  password: password
+  machine_ids:
+    - str
+  scan_interval: int(5,1440)
+  active_from: match(^([01]\d|2[0-3]):[0-5]\d$)?
+  active_to: match(^([01]\d|2[0-3]):[0-5]\d$)?
+  low_percent: int(0,100)
+  item_stock_sensors: bool
+  item_sales_sensors: bool
+  login_attempts: int(1,10)
+  mqtt_host: str?
+  mqtt_port: port?
+  mqtt_username: str?
+  mqtt_password: password?
+  discovery_prefix: str?

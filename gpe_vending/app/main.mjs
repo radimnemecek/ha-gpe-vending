@@ -1,0 +1,279 @@
+// Doplněk Home Assistant: pravidelně stáhne sklad a dnešní prodeje z GPE (A5Web)
+// a publikuje je přes MQTT discovery jako zařízení s entitami.
+import { readFile, writeFile } from 'node:fs/promises';
+import mqtt from 'mqtt';
+
+const OPTIONS_FILE = process.env.OPTIONS_FILE || '/data/options.json';
+const STATE_FILE = process.env.STATE_FILE || '/data/state.json';
+const BASE = 'gpe_vending';
+const AVAIL = `${BASE}/bridge/availability`;
+const BRIDGE_STATE = `${BASE}/bridge/state`;
+const REFRESH_CMD = `${BASE}/bridge/refresh`;
+
+const log = (...a) => console.log(new Date().toISOString(), ...a);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const opt = JSON.parse(await readFile(OPTIONS_FILE, 'utf8'));
+if (!opt.username || !opt.password) {
+  log('CHYBA: V konfiguraci doplňku není vyplněné uživatelské jméno / heslo. Doplň je a doplněk restartuj.');
+  await sleep(60_000); // ať se doplněk nerestartuje ve smyčce příliš rychle
+  process.exit(1);
+}
+
+// gpe.mjs / data.mjs čtou nastavení z prostředí – nastavit před importem.
+process.env.GPE_URL = opt.url.endsWith('/') ? opt.url : opt.url + '/';
+process.env.GPE_OUT ||= '/config/debug';
+const { login } = await import('./gpe.mjs');
+const { listMachines, getStock, getSales } = await import('./data.mjs');
+
+const cfg = {
+  url: process.env.GPE_URL,
+  user: opt.username,
+  pass: opt.password,
+  attempts: opt.login_attempts ?? 4,
+  headless: true,
+};
+const lowPct = opt.low_percent ?? 30;
+const intervalMin = Math.max(5, opt.scan_interval ?? 30);
+const discoveryPrefix = opt.discovery_prefix || 'homeassistant';
+const wantedIds = (opt.machine_ids || []).map(String).map((s) => s.trim()).filter(Boolean);
+
+// ---------- pomocné ----------
+const slug = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'x';
+
+async function loadState() {
+  try { return JSON.parse(await readFile(STATE_FILE, 'utf8')); } catch { return {}; }
+}
+const persisted = { discoveryTopics: [], salesItems: {}, ...(await loadState()) };
+const saveState = () => writeFile(STATE_FILE, JSON.stringify(persisted)).catch((e) => log('Nelze uložit stav:', e.message));
+
+function inActiveWindow(now = new Date()) {
+  const { active_from: f, active_to: t } = opt;
+  if (!f || !t || f === t) return true;
+  const hm = now.getHours() * 60 + now.getMinutes();
+  const p = (s) => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+  const [a, b] = [p(f), p(t)];
+  return a < b ? hm >= a && hm < b : hm >= a || hm < b; // i přes půlnoc
+}
+
+// ---------- MQTT ----------
+async function mqttSettings() {
+  if (opt.mqtt_host) {
+    return { host: opt.mqtt_host, port: opt.mqtt_port || 1883, username: opt.mqtt_username, password: opt.mqtt_password, ssl: false };
+  }
+  if (!process.env.SUPERVISOR_TOKEN) throw new Error('Chybí mqtt_host a neběžím pod Supervisorem.');
+  const r = await fetch('http://supervisor/services/mqtt', { headers: { Authorization: `Bearer ${process.env.SUPERVISOR_TOKEN}` } });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.data?.host) {
+    throw new Error('V Home Assistantu není dostupný MQTT broker. Nainstaluj doplněk „Mosquitto broker“ a integraci MQTT, nebo vyplň mqtt_host v konfiguraci.');
+  }
+  return j.data;
+}
+
+let ms;
+for (;;) {
+  try { ms = await mqttSettings(); break; } catch (e) { log('CHYBA:', e.message); await sleep(60_000); }
+}
+const client = mqtt.connect({
+  host: ms.host, port: ms.port, protocol: ms.ssl ? 'mqtts' : 'mqtt',
+  username: ms.username || undefined, password: ms.password || undefined,
+  clientId: `gpe_vending_${Math.random().toString(16).slice(2, 8)}`,
+  will: { topic: AVAIL, payload: 'offline', retain: true, qos: 1 },
+  reconnectPeriod: 5000,
+});
+const pub = (topic, payload, retain = true) =>
+  client.publishAsync(topic, typeof payload === 'string' ? payload : JSON.stringify(payload), { retain, qos: 1 });
+
+let lastDiscovery = null; // funkce, která znovu pošle discovery (po restartu HA)
+client.on('connect', async () => {
+  log(`MQTT připojeno (${ms.host}:${ms.port})`);
+  await client.subscribeAsync([REFRESH_CMD, `${discoveryPrefix}/status`]);
+  await pub(AVAIL, 'online');
+  await publishBridgeDiscovery();
+});
+client.on('error', (e) => log('MQTT chyba:', e.message));
+client.on('message', (topic, buf) => {
+  const msg = buf.toString();
+  if (topic === REFRESH_CMD) { log('Ruční obnovení (tlačítko)'); trigger(true); }
+  if (topic === `${discoveryPrefix}/status` && msg === 'online') { publishBridgeDiscovery(); lastDiscovery?.(); }
+});
+
+// ---------- discovery ----------
+const origin = { name: 'GPE Vending add-on', sw_version: process.env.BUILD_VERSION || 'dev' };
+const bridgeDevice = { identifiers: ['gpe_vending_bridge'], name: 'GPE Vending', manufacturer: 'IMA', model: 'A5Web scraper', configuration_url: cfg.url };
+const availability = [{ topic: AVAIL }];
+
+const bridgeTopics = new Set();
+async function publishBridgeDiscovery() {
+  const ents = [
+    ['button', 'refresh', { name: 'Stáhnout teď', command_topic: REFRESH_CMD, icon: 'mdi:refresh' }],
+    ['sensor', 'last_update', { name: 'Poslední aktualizace', device_class: 'timestamp', entity_category: 'diagnostic', state_topic: BRIDGE_STATE, value_template: '{{ value_json.last_update }}' }],
+    ['binary_sensor', 'problem', { name: 'Chyba stahování', device_class: 'problem', entity_category: 'diagnostic', state_topic: BRIDGE_STATE, value_template: "{{ 'ON' if value_json.error else 'OFF' }}", json_attributes_topic: BRIDGE_STATE, json_attributes_template: "{{ {'chyba': value_json.error, 'posledni_pokus': value_json.last_attempt} | tojson }}" }],
+  ];
+  for (const [comp, key, c] of ents) {
+    const t = `${discoveryPrefix}/${comp}/gpe_vending_bridge/${key}/config`;
+    bridgeTopics.add(t);
+    await pub(t, { ...c, unique_id: `gpe_vending_bridge_${key}`, availability, device: bridgeDevice, origin });
+  }
+}
+
+function machineEntities(m, st) {
+  const node = `gpe_vending_${m.uid}`;
+  const stateTopic = `${BASE}/${m.uid}/state`;
+  const device = {
+    identifiers: [node], name: m.name || `Automat ${m.acronym || m.uid}`, manufacturer: 'IMA', model: 'A5 / GPE terminál',
+    serial_number: m.uid, via_device: 'gpe_vending_bridge', configuration_url: `${cfg.url}Machines/Overview/${m.id}?Panel=stock`,
+  };
+  const out = [];
+  const add = (comp, key, c) => out.push({
+    topic: `${discoveryPrefix}/${comp}/${node}/${key}/config`,
+    payload: { state_topic: stateTopic, ...c, unique_id: `${node}_${key}`, availability, device, origin },
+  });
+  const attrs = (expr) => ({ json_attributes_topic: stateTopic, json_attributes_template: `{{ ${expr} | tojson }}` });
+
+  add('sensor', 'fill', { name: 'Zaplnění', unit_of_measurement: '%', state_class: 'measurement', icon: 'mdi:gauge', value_template: '{{ value_json.fill_pct }}', ...attrs("{'kusu': value_json.stock_current, 'kapacita': value_json.stock_max}") });
+  add('sensor', 'low_count', { name: 'Docházející položky', state_class: 'measurement', icon: 'mdi:package-variant-closed-remove', value_template: '{{ value_json.low_count }}', ...attrs("{'polozky': value_json.low_items, 'text': value_json.low_text, 'hranice_pct': value_json.low_pct}") });
+  add('binary_sensor', 'low', { name: 'Dochází zboží', device_class: 'problem', value_template: "{{ 'ON' if value_json.low_count > 0 else 'OFF' }}", ...attrs("{'polozky': value_json.low_items, 'text': value_json.low_text}") });
+  add('sensor', 'empty_count', { name: 'Vyprodané položky', state_class: 'measurement', icon: 'mdi:package-variant-remove', value_template: '{{ value_json.empty_count }}', ...attrs("{'polozky': value_json.empty_items}") });
+  add('sensor', 'sales_revenue', { name: 'Dnešní tržba', device_class: 'monetary', unit_of_measurement: 'CZK', state_class: 'total', last_reset_value_template: '{{ value_json.day_start }}', suggested_display_precision: 0, value_template: '{{ value_json.sales_revenue }}', ...attrs("{'polozky': value_json.sales_items}") });
+  add('sensor', 'sales_count', { name: 'Dnešní prodeje', unit_of_measurement: 'ks', state_class: 'total', last_reset_value_template: '{{ value_json.day_start }}', icon: 'mdi:cart', value_template: '{{ value_json.sales_count }}', ...attrs("{'polozky': value_json.sales_items}") });
+  add('binary_sensor', 'connection', { name: 'Připojení', device_class: 'connectivity', entity_category: 'diagnostic', value_template: "{{ 'ON' if value_json.connected else 'OFF' }}" });
+  add('sensor', 'status', { name: 'Stav', icon: 'mdi:state-machine', entity_category: 'diagnostic', value_template: '{{ value_json.status }}' });
+  add('sensor', 'last_transaction', { name: 'Poslední transakce', device_class: 'timestamp', value_template: '{{ value_json.last_transaction }}' });
+
+  if (opt.item_stock_sensors ?? true) {
+    for (const [k, i] of Object.entries(st.items)) {
+      add('sensor', `stock_${k}`, { name: `Sklad ${i.name}`, unit_of_measurement: '%', state_class: 'measurement', icon: 'mdi:package-variant', value_template: `{{ value_json['items']['${k}'].pct }}`, ...attrs(`value_json['items']['${k}']`) });
+    }
+  }
+  if (opt.item_sales_sensors) {
+    for (const [k, i] of Object.entries(st.sold)) {
+      add('sensor', `sold_${k}`, { name: `Prodej dnes ${i.name}`, unit_of_measurement: 'ks', state_class: 'total', last_reset_value_template: '{{ value_json.day_start }}', icon: 'mdi:cart-outline', value_template: `{{ value_json.sold['${k}'].count }}`, ...attrs(`value_json.sold['${k}']`) });
+    }
+  }
+  return out;
+}
+
+// ---------- sestavení stavu jednoho automatu ----------
+function buildState(m, stock, sales) {
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const inMachine = stock.items.filter((i) => i.inMachine);
+  const isLow = (i) => i.current === 0 || i.pct <= lowPct || (i.critical > 0 && i.current <= i.critical);
+  const low = inMachine.filter(isLow).sort((a, b) => a.pct - b.pct);
+  const empty = inMachine.filter((i) => i.current === 0);
+
+  const items = {};
+  for (const i of inMachine) {
+    items[slug(i.name)] = { name: i.name, pct: i.pct, stav: i.current, kapacita: i.max, chybi: i.missing, dochazi: isLow(i) };
+  }
+
+  // Prodeje: řádek zařízení vypadá jako „634960 [634960]“ – párovat podle UID / akronymu.
+  const sm = sales.machines.find((x) => x.machine.includes(`[${m.uid}]`) || x.machine.startsWith(m.acronym + ' ') || x.machine === m.acronym);
+  const salesItems = (sm?.items ?? []).filter((i) => i.count > 0 || i.revenue > 0).sort((a, b) => b.revenue - a.revenue);
+
+  // Senzory prodejů po položkách: jednou viděná položka zůstává (s nulou), aby entity nemizely.
+  const known = new Set(persisted.salesItems[m.uid] ?? []);
+  for (const i of sm?.items ?? []) known.add(i.name);
+  persisted.salesItems[m.uid] = [...known].sort();
+  const sold = {};
+  for (const name of known) {
+    const i = sm?.items.find((x) => x.name === name);
+    sold[slug(name)] = { name, count: i?.count ?? 0, trzba: i?.revenue ?? 0 };
+  }
+
+  return {
+    fill_pct: stock.totalPct, stock_current: stock.totalCurrent, stock_max: stock.totalMax,
+    low_pct: lowPct, low_count: low.length,
+    low_items: low.map((i) => ({ nazev: i.name, pct: i.pct, stav: i.current, kapacita: i.max, doplnit: i.missing })),
+    low_text: low.map((i) => `${i.name} ${i.current}/${i.max}`).join(', '),
+    empty_count: empty.length, empty_items: empty.map((i) => i.name),
+    sales_count: sm?.count ?? 0, sales_revenue: sm?.revenue ?? 0,
+    sales_items: salesItems.map((i) => ({ nazev: i.name, ks: i.count, trzba: i.revenue })),
+    day_start: dayStart.toISOString(),
+    connected: /^připojen/i.test(m.connection), status: m.status || null, last_transaction: m.lastTransaction,
+    items, sold,
+  };
+}
+
+// ---------- jeden cyklus ----------
+async function cycle() {
+  const started = new Date();
+  log('Stahuji data…');
+  const { browser, page } = await login(cfg);
+  let machines, stocks = [], sales;
+  try {
+    machines = await listMachines(page);
+    if (wantedIds.length) machines = machines.filter((m) => wantedIds.includes(m.id) || wantedIds.includes(m.uid));
+    if (!machines.length) throw new Error(`Nenalezen žádný automat${wantedIds.length ? ` (machine_ids: ${wantedIds.join(', ')})` : ''}.`);
+    for (const m of machines) stocks.push(await getStock(page, m.id));
+    sales = await getSales(page, 'Dnes');
+  } finally {
+    await browser.close().catch(() => {});
+  }
+
+  const states = machines.map((m, i) => ({ m, st: buildState(m, stocks[i], sales) }));
+  const sendDiscovery = async () => {
+    const topics = new Set(bridgeTopics);
+    for (const { m, st } of states) {
+      for (const e of machineEntities(m, st)) { topics.add(e.topic); await pub(e.topic, e.payload); }
+    }
+    return topics;
+  };
+  const topics = await sendDiscovery();
+  lastDiscovery = sendDiscovery;
+  // Uklidit entity, které už neexistují (zboží vyřazené z automatu, vypnuté volby).
+  for (const t of persisted.discoveryTopics) if (!topics.has(t)) await pub(t, '');
+  persisted.discoveryTopics = [...topics];
+  await saveState();
+
+  await sleep(500); // ať HA stihne entity vytvořit před prvním stavem
+  for (const { m, st } of states) {
+    await pub(`${BASE}/${m.uid}/state`, st);
+    log(`Automat ${m.uid}: zaplnění ${st.fill_pct} %, dochází ${st.low_count}, dnes ${st.sales_count} ks / ${st.sales_revenue} Kč`);
+  }
+  await pub(BRIDGE_STATE, { last_update: new Date().toISOString(), last_attempt: started.toISOString(), error: null });
+}
+
+// ---------- plánování ----------
+let running = false, pending = false, timer = null;
+async function trigger(forced = false) {
+  if (running) { pending = true; return; }
+  if (!forced && !inActiveWindow()) {
+    log(`Mimo aktivní dobu (${opt.active_from}–${opt.active_to}), přeskakuji.`);
+    return schedule(intervalMin);
+  }
+  running = true;
+  clearTimeout(timer);
+  let ok = true;
+  try {
+    await cycle();
+  } catch (e) {
+    ok = false;
+    const msg = String(e.message || e).split('\n')[0];
+    log('CHYBA cyklu:', msg);
+    await pub(BRIDGE_STATE, { last_update: null, last_attempt: new Date().toISOString(), error: msg }).catch(() => {});
+  }
+  running = false;
+  if (pending) { pending = false; return trigger(true); }
+  schedule(ok ? intervalMin : Math.min(intervalMin, 10)); // po chybě zkusit dřív
+}
+function schedule(min) {
+  clearTimeout(timer);
+  timer = setTimeout(() => trigger(false), min * 60_000);
+  log(`Další stahování za ${min} min.`);
+}
+
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.on(sig, async () => {
+    log('Ukončuji…');
+    await pub(AVAIL, 'offline').catch(() => {});
+    client.end(false, () => process.exit(0));
+    setTimeout(() => process.exit(0), 3000);
+  });
+}
+
+log(`GPE Vending: interval ${intervalMin} min, hranice „dochází“ ${lowPct} %, automaty: ${wantedIds.length ? wantedIds.join(', ') : 'všechny'}`);
+await new Promise((r) => client.once('connect', r));
+await sleep(1000);
+trigger(true);
