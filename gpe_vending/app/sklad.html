@@ -81,6 +81,8 @@
   .link { cursor: pointer; }
   .vals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
   @media (max-width: 480px) { .vals { grid-template-columns: 1fr 1fr; } .vals .big { font-size: 19px; } }
+  .calc { color: var(--text); font-weight: 600; }
+  .row.off .name, .row.off .calc { color: var(--muted); }
   .big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
   nav button { font-size: 14px; padding: 10px 2px; white-space: nowrap; }
   .switch-row { margin: 0 0 12px; font-size: 16px; color: var(--text); cursor: pointer; }
@@ -166,6 +168,7 @@
       <p class="hint" id="nakup-info" style="margin:10px 2px 0"></p>
     </div>
     <div class="card" id="nakup-list"></div>
+    <p style="text-align:center;margin:0 0 12px"><button class="btn" id="nakup-reset" hidden>Zrušit vlastní počty a řídit se výpočtem</button></p>
     <label class="card row switch-row" for="nakup-vse"><span class="grow">Zobrazit i zboží, které není třeba kupovat</span><input type="checkbox" role="switch" class="switch" id="nakup-vse"></label>
   </section>
 
@@ -289,9 +292,9 @@ function renderSklad() {
 
 function renderNakup() {
   if (document.activeElement !== $('#cil-dni')) $('#cil-dni').value = data.cilDni ?? 14;
-  $('#nakup-info').textContent = `Počítáno z: ${data.zakladProdeju || 'zatím nejsou žádné prodeje'}. Do zásoby se počítá sklad i to, co je právě v automatu.`;
+  $('#nakup-info').textContent = `Počítáno z: ${data.zakladProdeju || 'zatím nejsou žádné prodeje'}. Do zásoby se počítá sklad i to, co je právě v automatu. Do pole vpravo si můžeš napsat vlastní počet; prázdné pole znamená výpočet systému, 0 znamená nekupovat.`;
   const all = $('#nakup-vse').checked;
-  const rows = data.zbozi.filter((z) => z.vAutomatu || z.sklad > 0).filter((z) => all || z.koupit > 0)
+  const rows = data.zbozi.filter((z) => z.vAutomatu || z.sklad > 0 || z.vlastni != null).filter((z) => all || z.doporuceno > 0 || z.vlastni != null)
     .sort((a, b) => (b.koupit > 0) - (a.koupit > 0) || (a.vystaciDni ?? 1e9) - (b.vystaciDni ?? 1e9) || a.nazev.localeCompare(b.nazev, 'cs'));
   const list = $('#nakup-list'); list.replaceChildren();
   if (!rows.length) return list.append(el('div', { className: 'empty', textContent: data.zbozi.length ? `Není třeba nic kupovat – zásoba vystačí na ${data.cilDni} dní.` : 'Zatím tu není žádné zboží.' }));
@@ -299,10 +302,18 @@ function renderNakup() {
   for (const z of rows) {
     const parts = [z.prodejDen > 0 ? `Prodá se asi ${n1(z.prodejDen)} ks za den` : 'Zatím se neprodává', `skladem ${z.sklad}`, `v automatu ${z.stavAutomat ?? 0}`];
     if (z.vystaciDni != null) parts.push(`vystačí na ${n1(z.vystaciDni)} dne`);
-    list.append(el('div', { className: 'row' },
-      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: parts.join(' · ') })),
-      el('div', { className: 'num ' + (z.koupit > 0 ? '' : 'zero'), innerHTML: z.koupit > 0 ? `${z.koupit} <small>ks</small>` : '<small>netřeba</small>' })));
+    const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, placeholder: String(z.doporuceno), value: z.vlastni ?? '' });
+    inp.setAttribute('aria-label', `${z.nazev} – kolik koupím`);
+    inp.addEventListener('change', async () => {
+      try { await api('api/nakup', { nazev: z.nazev, ks: inp.value === '' ? null : Number(inp.value) }); data = await api('api/stav'); renderNakup(); }
+      catch (e) { flash(e.message, false); }
+    });
+    const calc = `Výpočet systému: ${z.doporuceno > 0 ? z.doporuceno + ' ks' : 'není třeba'}` + (z.vlastni != null ? (z.vlastni > 0 ? ` · koupím ${z.vlastni} ks` : ' · nekupuji') : '');
+    list.append(el('div', { className: 'row' + (z.koupit > 0 ? '' : ' off') },
+      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: parts.join(' · ') }), el('div', { className: 'sub calc', textContent: calc })),
+      inp));
   }
+  $('#nakup-reset').hidden = !data.zbozi.some((z) => z.vlastni != null);
 }
 
 function renderNovy() {
@@ -457,6 +468,7 @@ $('#hledat-novy').addEventListener('input', renderNovy);
 for (const id of ['#f-typ', '#f-mesic']) $(id).addEventListener('change', renderDoklady);
 $('#f-zbozi').addEventListener('input', renderDoklady);
 $('#nakup-vse').addEventListener('change', renderNakup);
+$('#nakup-reset').addEventListener('click', async () => { try { await api('api/nakup', { vse: true }); await load(); } catch (e) { flash(e.message, false); } });
 $('#duvod').addEventListener('change', renderNovy);
 $('#predvyplnit').addEventListener('click', () => {
   // Jen návrh: počet = kolik v automatu chybí, nejvýš kolik je vedeno skladem. Nic se neuloží, dokud nedáš Uložit.

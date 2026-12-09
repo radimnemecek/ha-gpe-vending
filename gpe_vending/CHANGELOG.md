@@ -1,6 +1,8 @@
 # Changelog
 
 ## 0.5.2
+- Nákup: vedle výpočtu systému jde zadat vlastní počet kusů (0 = nekupovat). Platí pro stránku i senzor „Nákupní seznam“;
+  po naskladnění zboží příjemkou se vlastní počet zruší.
 - Hodnota zboží v automatu a celková hodnota (sklad + automat) na stránce Sklad a v atributech senzoru „Sklad“.
 - Oprava chybějícího horního okraje první karty na záložkách Sklad a Nákup; bez modrého rámečku kolem aktivní záložky.
 

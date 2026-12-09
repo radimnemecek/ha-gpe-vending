@@ -11,7 +11,7 @@ const DUVODY = { automat: 'Do automatu', odpis: 'Odpis', vratka: 'Vratka dodavat
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export async function startSklad({ file, port, open = false, log = console.log, onChange = () => {}, hooks = {}, vatPayer = true }) {
-  let db = { doklady: [], zbozi: [], automat: {}, cisla: {}, prodeje: {}, mesic: null, nastaveni: { cilDni: 14 } };
+  let db = { doklady: [], zbozi: [], automat: {}, cisla: {}, prodeje: {}, mesic: null, nastaveni: { cilDni: 14 }, nakup: {} };
   try { db = { ...db, ...JSON.parse(await readFile(file, 'utf8')) }; db.nastaveni = { cilDni: 14, ...db.nastaveni }; } catch (e) {
     if (e.code !== 'ENOENT') throw new Error(`Soubor skladu ${file} nejde přečíst (${e.message}). Neměním ho – oprav ho nebo obnov ze zálohy.`);
   }
@@ -82,6 +82,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       const dph = avg[nazev]?.dph ?? null;
       const prodejDen = st.dni ? (st.ks[nazev] ?? 0) / st.dni : null;
       const zasoba = Math.max(sklad, 0) + (a?.stav ?? 0);
+      const doporuceno = prodejDen > 0 ? Math.max(0, Math.ceil(prodejDen * cil - zasoba)) : 0;
       // Marže: plátce DPH porovnává ceny bez DPH (prodejní cena z automatu je s DPH), neplátce ceny s DPH.
       const prodejni = st.cena[nazev] ?? null;
       let marzeKc = null, marzePct = null;
@@ -97,7 +98,8 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         prodejniCena: prodejni, marzeKc, marzePct,
         prodejDen: prodejDen == null ? null : Math.round(prodejDen * 100) / 100,
         vystaciDni: prodejDen > 0 ? Math.round((zasoba / prodejDen) * 10) / 10 : null,
-        koupit: prodejDen > 0 ? Math.max(0, Math.ceil(prodejDen * cil - zasoba)) : 0,
+        // doporuceno = výpočet systému; vlastni = ručně zadaný počet (null = řídit se výpočtem); koupit = co platí.
+        doporuceno, vlastni: db.nakup[nazev] ?? null, koupit: db.nakup[nazev] ?? doporuceno,
       };
     });
   }
@@ -112,7 +114,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad, prumerna_cena: i.prumCena })),
       doplnit: z.filter((i) => i.chybi > 0).sort((a, b) => b.chybi - a.chybi).map((i) => ({ nazev: i.nazev, chybi: i.chybi, sklad: i.sklad })),
       nakup_pocet: nakup.length, cil_dni: db.nastaveni.cilDni,
-      nakup: nakup.map((i) => ({ nazev: i.nazev, koupit: i.koupit, sklad: i.sklad, v_automatu: i.stavAutomat, vystaci_dni: i.vystaciDni })),
+      nakup: nakup.map((i) => ({ nazev: i.nazev, koupit: i.koupit, doporuceno: i.doporuceno, sklad: i.sklad, v_automatu: i.stavAutomat, vystaci_dni: i.vystaciDni })),
     };
   };
 
@@ -172,6 +174,8 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       ...(typ === 'vydej' ? { duvod: DUVODY[body.duvod] ? body.duvod : 'automat' } : {}),
       vytvoreno: new Date().toISOString(), storno: null,
     };
+    // Naskladněné zboží už je koupené – vlastní počet k nákupu se u něj zruší a znovu platí výpočet.
+    if (typ === 'prijem') for (const p of polozky) delete db.nakup[p.nazev];
     if (replaced) { replaced.storno = doc.vytvoreno; replaced.nahrazen = doc.id; doc.nahrazuje = replaced.id; }
     db.doklady.push(doc);
     return doc;
@@ -249,6 +253,22 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         const n = Number((await readJson(req)).cilDni);
         if (!Number.isInteger(n) || n < 1 || n > 180) throw fail('Počet dní musí být celé číslo od 1 do 180.');
         db.nastaveni.cilDni = n;
+        await save(); onChange(summary());
+        return send(200, { ok: true });
+      }
+      if (req.method === 'POST' && path === '/api/nakup') {
+        const b = await readJson(req);
+        if (b.vse) db.nakup = {};
+        else {
+          const nazev = String(b.nazev ?? '').trim();
+          if (!nazev) throw fail('Chybí název zboží.');
+          if (b.ks == null || b.ks === '') delete db.nakup[nazev];
+          else {
+            const n = Number(b.ks);
+            if (!Number.isInteger(n) || n < 0 || n > 100000) throw fail('Počet kusů musí být celé číslo.');
+            db.nakup[nazev] = n;
+          }
+        }
         await save(); onChange(summary());
         return send(200, { ok: true });
       }
