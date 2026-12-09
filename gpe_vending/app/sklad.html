@@ -47,7 +47,12 @@
   .doc { border-left: 4px solid var(--c); }
   .doc .typ { color: var(--c); font-weight: 700; }
   .doc .cislo { color: var(--muted); font-size: 13px; font-weight: 500; margin-left: 8px; font-variant-numeric: tabular-nums; }
-  .doc .right { text-align: right; }
+  .right { text-align: right; }
+  label.row { display: flex; margin: 0; font-size: inherit; color: inherit; }
+  input.check { width: 20px; height: 20px; flex: 0 0 auto; margin: 2px 0 0; padding: 0; accent-color: var(--accent); }
+  #doplneni-card .switch-row { margin: 0; }
+  #doplneni-list { max-height: 44vh; overflow-y: auto; }
+  #doplneni-card .num { font-size: 16px; }
   .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 2px 7px; }
   .t-prijem { --c: var(--ok); } .t-vydej { --c: var(--warn); } .t-inventura { --c: var(--muted); }
   .doc.storno { --c: var(--line); }
@@ -128,7 +133,22 @@
   </section>
 
   <section id="tab-novy" hidden>
+    <div class="card" id="doplneni-card">
+      <div class="row">
+        <div class="grow"><div class="name">Doplnění automatu</div><div class="sub" id="doplneni-info"></div></div>
+        <button class="btn" id="doplneni-vse">Vybrat vše</button>
+      </div>
+      <div id="doplneni-list"></div>
+      <div class="pad" id="doplneni-akce" style="border-top:1px solid var(--line)">
+        <div class="cols">
+          <button class="btn primary" id="doplneni-koncept">Vytvořit koncept</button>
+          <button class="btn" id="doplneni-ignor" style="flex:0 0 auto">Nepárovat</button>
+        </div>
+      </div>
+      <label class="row switch-row" for="doplneni-hotova"><span class="grow">Zobrazit i vyřízená doplnění</span><input type="checkbox" role="switch" class="switch" id="doplneni-hotova"></label>
+    </div>
     <div class="card pad">
+      <div id="koncept" class="msg ok" hidden></div>
       <div id="oprava" class="msg ok" hidden></div>
       <div class="seg" id="typ">
         <button data-typ="prijem" class="on">Příjemka</button>
@@ -143,7 +163,6 @@
       <div id="duvod-wrap" style="margin-bottom:10px">
         <label for="duvod">Důvod výdeje</label>
         <select id="duvod" class="sel"></select>
-        <button class="btn" id="predvyplnit" style="margin-top:10px;width:100%">Předvyplnit podle toho, co v automatu chybí</button>
       </div>
       <div class="cols">
         <div><label for="datum">Datum</label><input id="datum" type="date"></div>
@@ -193,6 +212,9 @@ const HINT = {
 };
 let data = { zbozi: [], doklady: [] };
 let typ = 'prijem', qty = {}, cena = {}, dph = {}, src = {}, nahrazuje = null;
+// koncept = doklad předvyplněný z vybraných doplnění automatu; vybrana = zaškrtnutá doplnění.
+let koncept = null;
+const vybrana = new Set();
 const PRICE_FIELDS = [['kb', 'Cena za kus bez DPH'], ['ks', 'Cena za kus s DPH'], ['cb', 'Celkem bez DPH'], ['cs', 'Celkem s DPH']];
 const fmtNum = (n) => (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');
 // Cena za kus bez DPH spočítaná z pole, které bylo vyplněno naposledy.
@@ -316,14 +338,61 @@ function renderNakup() {
   $('#nakup-reset').hidden = !data.zbozi.some((z) => z.vlastni != null);
 }
 
+const fmtCas = (s) => `${+s.slice(8, 10)}. ${+s.slice(5, 7)}. ${s.slice(11, 16)}`;
+function renderDoplneni() {
+  const all = data.doplneni || [];
+  const open = all.filter((r) => r.otevrene);
+  for (const id of [...vybrana]) if (!open.some((r) => r.id === id)) vybrana.delete(id);
+  const showDone = $('#doplneni-hotova').checked;
+  $('#doplneni-info').textContent = open.length ? `Nespárovaných: ${open.length}. Zaškrtni ta, která chceš zapsat jedním dokladem.` : all.length ? 'Všechna doplnění jsou vyřízená.' : 'Zatím žádná. Načtou se z portálu při dalším stažení dat.';
+  $('#doplneni-vse').hidden = open.length < 2;
+  $('#doplneni-vse').textContent = open.length && open.every((r) => vybrana.has(r.id)) ? 'Zrušit výběr' : 'Vybrat vše';
+  $('#doplneni-akce').hidden = !open.length;
+  $('#doplneni-koncept').disabled = $('#doplneni-ignor').disabled = !vybrana.size;
+  $('#doplneni-koncept').textContent = vybrana.size > 1 ? `Vytvořit koncept z ${vybrana.size} doplnění` : 'Vytvořit koncept';
+  const list = $('#doplneni-list'); list.replaceChildren();
+  for (const r of all.filter((r) => r.otevrene || showDone)) {
+    const plus = r.polozky.reduce((a, p) => a + p.doplneno, 0), minus = r.polozky.reduce((a, p) => a + p.odebrano, 0);
+    const text = r.polozky.map((p) => `${p.nazev} ${[p.doplneno ? '+' + p.doplneno : '', p.odebrano ? '−' + p.odebrano : ''].filter(Boolean).join(' ') || '0'}`).join(', ');
+    const right = el('div', { className: 'right' });
+    if (plus) right.append(el('div', { className: 'num plus', innerHTML: `+${plus} <small>ks</small>` }));
+    if (minus) right.append(el('div', { className: 'num neg', innerHTML: `−${minus} <small>ks</small>` }));
+    const head = el('div', { className: 'name', textContent: `${fmtCas(r.cas)} · dávka ${r.davka}` });
+    const info = el('div', { className: 'grow' }, head, el('div', { className: 'sub', textContent: text }));
+    let row;
+    if (r.otevrene) {
+      const cb = el('input', { type: 'checkbox', className: 'check', checked: vybrana.has(r.id) });
+      cb.addEventListener('change', () => { if (cb.checked) vybrana.add(r.id); else vybrana.delete(r.id); renderDoplneni(); });
+      row = el('label', { className: 'row', style: 'cursor:pointer;align-items:flex-start' }, cb, info, right);
+    } else {
+      info.append(el('div', { className: 'sub', textContent: r.ignor ? 'Nepárovat' : `Zapsáno dokladem ${r.doklady.join(', ')}` }));
+      if (r.ignor) {
+        const back = el('button', { className: 'btn', textContent: 'Vrátit', style: 'flex:0 0 auto' });
+        back.addEventListener('click', async () => { try { await api('api/doplneni', { ids: [r.id], ignor: false }); await load(); } catch (e) { flash(e.message, false); } });
+        right.append(back);
+      }
+      row = el('div', { className: 'row off', style: 'align-items:flex-start' }, info, right);
+    }
+    list.append(row);
+  }
+  if (list.firstChild) list.firstChild.style.borderTop = '1px solid var(--line)';
+}
+
 function renderNovy() {
+  renderDoplneni();
+  $('#koncept').hidden = !koncept;
+  if (koncept) {
+    const zrusit = el('button', { className: 'btn', textContent: 'Zrušit koncept', style: 'margin-top:8px;display:block' });
+    zrusit.addEventListener('click', resetForm);
+    $('#koncept').replaceChildren(`Koncept ${koncept.vratka ? 'příjemky (zboží vyndané z automatu)' : typ === 'prijem' ? 'příjemky' : 'výdejky'} z ${koncept.pocet} doplnění automatu. Počty uprav podle skutečnosti a ulož – teprve tím se doplnění označí jako vyřízená.`
+      + (koncept.vraceno ? ' Po uložení nabídnu ještě příjemku na zboží, které jsi z automatu vyndal.' : ''), zrusit);
+  }
   for (const b of document.querySelectorAll('#typ button')) b.classList.toggle('on', b.dataset.typ === typ);
   $('#typ-hint').textContent = HINT[typ];
   $('#oprava').hidden = !nahrazuje;
   $('#dodavatel-wrap').hidden = typ !== 'prijem';
   $('#duvod-wrap').hidden = typ !== 'vydej';
   if (!$('#duvod').options.length) $('#duvod').replaceChildren(...Object.entries(data.duvody || { automat: 'Do automatu' }).map(([value, textContent]) => el('option', { value, textContent })));
-  $('#predvyplnit').hidden = $('#duvod').value !== 'automat';
   $('#dodavatele').replaceChildren(...(data.dodavatele || []).map((d) => el('option', { value: d })));
   if (nahrazuje) $('#oprava').textContent = `Opravuješ doklad ${nahrazuje}. Po uložení se původní doklad stornuje a nahradí tímto.`;
   const q = $('#hledat-novy').value.trim();
@@ -394,7 +463,7 @@ function renderSouhrn() {
   $('#souhrn').textContent = text;
   $('#ulozit').disabled = !f.length;
 }
-function resetForm() { qty = {}; cena = {}; dph = {}; src = {}; nahrazuje = null; $('#poznamka').value = ''; $('#dodavatel').value = ''; $('#duvod').value = 'automat'; $('#datum').value = today(); $('#hledat-novy').value = ''; renderNovy(); }
+function resetForm() { qty = {}; cena = {}; dph = {}; src = {}; nahrazuje = null; koncept = null; $('#poznamka').value = ''; $('#dodavatel').value = ''; $('#duvod').value = 'automat'; $('#datum').value = today(); $('#hledat-novy').value = ''; renderNovy(); }
 
 function renderDoklady() {
   const list = $('#doklady-list'); list.replaceChildren();
@@ -470,12 +539,37 @@ $('#f-zbozi').addEventListener('input', renderDoklady);
 $('#nakup-vse').addEventListener('change', renderNakup);
 $('#nakup-reset').addEventListener('click', async () => { try { await api('api/nakup', { vse: true }); await load(); } catch (e) { flash(e.message, false); } });
 $('#duvod').addEventListener('change', renderNovy);
-$('#predvyplnit').addEventListener('click', () => {
-  // Jen návrh: počet = kolik v automatu chybí, nejvýš kolik je vedeno skladem. Nic se neuloží, dokud nedáš Uložit.
-  let n = 0;
-  for (const z of data.zbozi) { const k = Math.min(z.chybi ?? 0, Math.max(z.sklad, 0)); if (k > 0) { qty[z.nazev] = String(k); n++; } }
+$('#doplneni-hotova').addEventListener('change', renderDoplneni);
+$('#doplneni-vse').addEventListener('click', () => {
+  const open = (data.doplneni || []).filter((r) => r.otevrene);
+  if (open.every((r) => vybrana.has(r.id))) vybrana.clear(); else for (const r of open) vybrana.add(r.id);
+  renderDoplneni();
+});
+$('#doplneni-koncept').addEventListener('click', () => {
+  const sel = (data.doplneni || []).filter((r) => r.otevrene && vybrana.has(r.id));
+  if (!sel.length) return;
+  // Plusy a mínusy se u každého zboží sečtou přes všechna vybraná doplnění.
+  const net = {};
+  for (const r of sel) for (const p of r.polozky) net[p.nazev] = (net[p.nazev] ?? 0) + p.doplneno - p.odebrano;
+  const plus = Object.fromEntries(Object.entries(net).filter(([, n]) => n > 0).map(([k, n]) => [k, String(n)]));
+  const minus = Object.fromEntries(Object.entries(net).filter(([, n]) => n < 0).map(([k, n]) => [k, String(-n)]));
+  const hasPlus = Object.keys(plus).length > 0, hasMinus = Object.keys(minus).length > 0;
+  if (!hasPlus && !hasMinus) return flash('Vybraná doplnění se navzájem vyruší, není co zapsat. Můžeš je označit tlačítkem Nepárovat.', false);
+  const davky = [...new Set(sel.map((r) => r.davka))].sort((a, b) => a - b);
+  const pozn = `Doplnění automatu, dávka ${davky.length > 3 ? `${davky[0]}–${davky[davky.length - 1]}` : davky.join(', ')}`;
+  const datum = sel.map((r) => r.cas.slice(0, 10)).sort().pop();
+  resetForm();
+  koncept = { ids: sel.map((r) => r.id), pocet: sel.length, datum, pozn, vraceno: hasPlus && hasMinus ? minus : null };
+  if (hasPlus) { typ = 'vydej'; qty = plus; $('#poznamka').value = pozn; }
+  else { typ = 'prijem'; qty = minus; $('#poznamka').value = 'Vráceno z automatu, ' + pozn.replace('Doplnění automatu, ', ''); }
+  $('#datum').value = datum;
   renderNovy();
-  flash(n ? `Předvyplněno, počet druhů zboží: ${n}. Počty zkontroluj a uprav podle skutečnosti, pak ulož.` : 'Není co předvyplnit – v automatu nic nechybí, nebo to zboží nemáš skladem.', n > 0);
+  $('#koncept').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('#doplneni-ignor').addEventListener('click', async () => {
+  const ids = [...vybrana];
+  if (!ids.length) return;
+  try { await api('api/doplneni', { ids, ignor: true }); vybrana.clear(); await load(); flash(`Označeno jako nepárovat: ${ids.length}.`); } catch (e) { flash(e.message, false); }
 });
 $('#cil-ulozit').addEventListener('click', async () => {
   try { await api('api/nastaveni', { cilDni: Number($('#cil-dni').value) }); $('#cil-dni').blur(); await load(); } catch (e) { flash(e.message, false); }
@@ -489,8 +583,18 @@ $('#ulozit').addEventListener('click', async () => {
   }
   $('#ulozit').disabled = true;
   try {
-    const r = await api('api/doklad', { typ, datum: $('#datum').value, poznamka: $('#poznamka').value, dodavatel: typ === 'prijem' ? $('#dodavatel').value : '', duvod: $('#duvod').value, polozky, nahrazuje });
-    resetForm(); await load(); showTab('doklady'); flash(`Doklad ${r.id} je uložený.`);
+    const r = await api('api/doklad', { typ, datum: $('#datum').value, poznamka: $('#poznamka').value, dodavatel: typ === 'prijem' ? $('#dodavatel').value : '', duvod: $('#duvod').value, polozky, nahrazuje, doplneni: koncept ? koncept.ids : undefined });
+    const dalsi = koncept?.vraceno ? koncept : null;
+    resetForm(); await load();
+    if (dalsi) {
+      // Druhý koncept: zboží, které se z automatu vyndalo víc, než doplnilo. Bez ceny, do průměrné ceny se nepočítá.
+      koncept = { ids: dalsi.ids, pocet: dalsi.pocet, vraceno: null, vratka: true };
+      typ = 'prijem'; qty = dalsi.vraceno; $('#datum').value = dalsi.datum; $('#poznamka').value = 'Vráceno z automatu, ' + dalsi.pozn.replace('Doplnění automatu, ', '');
+      renderNovy();
+      flash(`Doklad ${r.id} je uložený. Zbývá zboží vyndané z automatu: pokud se vrátilo do skladu, ulož tuto příjemku, jinak dej Zrušit koncept.`);
+      return;
+    }
+    showTab('doklady'); flash(`Doklad ${r.id} je uložený.`);
   } catch (e) { flash(e.message, false); renderSouhrn(); }
 });
 $('#pridat-zbozi').addEventListener('click', async () => {

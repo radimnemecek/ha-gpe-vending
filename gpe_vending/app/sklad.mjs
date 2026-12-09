@@ -11,7 +11,7 @@ const DUVODY = { automat: 'Do automatu', odpis: 'Odpis', vratka: 'Vratka dodavat
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export async function startSklad({ file, port, open = false, log = console.log, onChange = () => {}, hooks = {}, vatPayer = true }) {
-  let db = { doklady: [], zbozi: [], automat: {}, cisla: {}, prodeje: {}, mesic: null, nastaveni: { cilDni: 14 }, nakup: {} };
+  let db = { doklady: [], zbozi: [], automat: {}, cisla: {}, prodeje: {}, mesic: null, nastaveni: { cilDni: 14 }, nakup: {}, doplneni: [] };
   try { db = { ...db, ...JSON.parse(await readFile(file, 'utf8')) }; db.nastaveni = { cilDni: 14, ...db.nastaveni }; } catch (e) {
     if (e.code !== 'ENOENT') throw new Error(`Soubor skladu ${file} nejde přečíst (${e.message}). Neměním ho – oprav ho nebo obnov ze zálohy.`);
   }
@@ -31,6 +31,38 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       for (const p of d.polozky) s[p.nazev] = (s[p.nazev] ?? 0) + sign * p.ks;
     }
     return s;
+  }
+
+  // Doplnění automatu stažená z portálu. Vyřízené je to, které má platný doklad, nebo je označené „nepárovat“.
+  const liveDoc = (id) => db.doklady.some((d) => d.id === id && !d.storno);
+  const refillDocs = (r) => (r.doklady ?? []).filter(liveDoc);
+  const refillOpen = (r) => !r.ignor && !refillDocs(r).length;
+  const refillKey = (r) => `${r.cas}|${r.zarizeni}|${r.davka}`;
+  const refillSig = (r) => r.polozky.map((p) => `${p.nazev}:${p.doplneno}:${p.odebrano}`).sort().join(',');
+  function knownRefills() {
+    const k = {};
+    for (const r of db.doplneni) k[refillKey(r)] = (k[refillKey(r)] ?? 0) + 1;
+    return k;
+  }
+  function addRefills(list) {
+    let added = 0;
+    const have = new Set(db.doplneni.map((r) => r.id));
+    for (const r of list) {
+      // Dva záznamy ve stejné minutě a dávce se liší obsahem; úplně stejné dostanou pořadové číslo.
+      let n = 1, id;
+      const batch = list.filter((x) => refillKey(x) === refillKey(r) && refillSig(x) === refillSig(r));
+      n = batch.indexOf(r) + 1;
+      id = `${refillKey(r)}|${refillSig(r)}${n > 1 ? `#${n}` : ''}`;
+      if (have.has(id)) continue;
+      have.add(id);
+      db.doplneni.push({ id, cas: r.cas, zarizeni: r.zarizeni, davka: r.davka, polozky: r.polozky, doklady: [], ignor: !r.polozky.length });
+      added++;
+    }
+    db.doplneni.sort((a, b) => (a.cas < b.cas ? 1 : a.cas > b.cas ? -1 : 0));
+    // Držet jen rozumnou historii: všechna nevyřízená a posledních 300 vyřízených.
+    let done = 0;
+    db.doplneni = db.doplneni.filter((r) => refillOpen(r) || ++done <= 300);
+    return added;
   }
 
   // Průměrná nákupní cena bez DPH: vážený průměr jen z řádků příjemek, kde je cena vyplněná.
@@ -74,7 +106,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     const avg = avgPrices();
     const st = salesStats();
     const cil = db.nastaveni.cilDni;
-    const names = new Set([...Object.keys(db.automat), ...db.zbozi, ...Object.keys(s)]);
+    const names = new Set([...Object.keys(db.automat), ...db.zbozi, ...Object.keys(s), ...db.doplneni.filter(refillOpen).flatMap((r) => r.polozky.map((p) => p.nazev))]);
     return [...names].sort((a, b) => a.localeCompare(b, 'cs')).map((nazev) => {
       const sklad = s[nazev] ?? 0;
       const a = db.automat[nazev];
@@ -113,7 +145,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       kusu: z.reduce((a, i) => a + i.sklad, 0), hodnota: stockValue(z), hodnota_automat: machineValue(z), hodnota_celkem: round2(stockValue(z) + machineValue(z)),
       polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad, prumerna_cena: i.prumCena })),
       doplnit: z.filter((i) => i.chybi > 0).sort((a, b) => b.chybi - a.chybi).map((i) => ({ nazev: i.nazev, chybi: i.chybi, sklad: i.sklad })),
-      nakup_pocet: nakup.length, cil_dni: db.nastaveni.cilDni,
+      nakup_pocet: nakup.length, nesparovana_doplneni: db.doplneni.filter(refillOpen).length, cil_dni: db.nastaveni.cilDni,
       nakup: nakup.map((i) => ({ nazev: i.nazev, koupit: i.koupit, doporuceno: i.doporuceno, sklad: i.sklad, v_automatu: i.stavAutomat, vystaci_dni: i.vystaciDni })),
     };
   };
@@ -159,6 +191,11 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     }
     if (!polozky.length) throw fail('Doklad nemá žádnou položku s počtem kusů.');
 
+    // Doplnění z automatu, která tento doklad vyřizuje.
+    const refs = [...new Set(Array.isArray(body.doplneni) ? body.doplneni.map(String) : [])];
+    const refills = refs.map((id) => db.doplneni.find((r) => r.id === id));
+    if (refills.some((r) => !r)) throw fail('Některé vybrané doplnění už v seznamu není. Načti stránku znovu.');
+    if (refs.length && typ === 'inventura') throw fail('Doplnění z automatu nejde spárovat s inventurou.');
     let replaced = null;
     if (body.nahrazuje) {
       replaced = db.doklady.find((d) => d.id === body.nahrazuje);
@@ -176,7 +213,13 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     };
     // Naskladněné zboží už je koupené – vlastní počet k nákupu se u něj zruší a znovu platí výpočet.
     if (typ === 'prijem') for (const p of polozky) delete db.nakup[p.nazev];
-    if (replaced) { replaced.storno = doc.vytvoreno; replaced.nahrazen = doc.id; doc.nahrazuje = replaced.id; }
+    if (replaced) {
+      replaced.storno = doc.vytvoreno; replaced.nahrazen = doc.id; doc.nahrazuje = replaced.id;
+      // Oprava dokladu: spárovaná doplnění přejdou na nový doklad.
+      for (const r of db.doplneni) if (r.doklady?.includes(replaced.id) && !refills.includes(r)) refills.push(r);
+    }
+    for (const r of refills) { r.doklady = [...new Set([...(r.doklady ?? []), doc.id])]; r.ignor = false; }
+    if (refills.length) doc.doplneni = refills.length;
     db.doklady.push(doc);
     return doc;
   }
@@ -220,7 +263,9 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         const dodavatele = [...new Set(db.doklady.map((d) => d.dodavatel).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'cs'));
         const zbozi = overview();
         const st = salesStats();
-        return send(200, { zbozi, doklady: [...db.doklady].reverse(), dodavatele, automatStazeno: db.automatStazeno ?? null,
+        let done = 0;
+        const doplneni = db.doplneni.filter((r) => refillOpen(r) || ++done <= 30).map((r) => ({ id: r.id, cas: r.cas, zarizeni: r.zarizeni, davka: r.davka, polozky: r.polozky, ignor: !!r.ignor, doklady: refillDocs(r), otevrene: refillOpen(r) }));
+        return send(200, { zbozi, doplneni, doklady: [...db.doklady].reverse(), dodavatele, automatStazeno: db.automatStazeno ?? null,
           hodnotaSkladu: stockValue(zbozi), hodnotaAutomat: machineValue(zbozi), cilDni: db.nastaveni.cilDni, zakladProdeju: st.zaklad, platceDph: vatPayer, duvody: DUVODY, stahovani: hooks.status?.() ?? { bezi: false, chyba: null } });
       }
       if (req.method === 'GET' && path === '/export.csv') {
@@ -240,6 +285,16 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         d.storno = new Date().toISOString();
         await save(); onChange(summary());
         log(`Sklad: stornován doklad ${id}`);
+        return send(200, { ok: true });
+      }
+      if (req.method === 'POST' && path === '/api/doplneni') {
+        const b = await readJson(req);
+        const ids = new Set(Array.isArray(b.ids) ? b.ids.map(String) : []);
+        const hit = db.doplneni.filter((r) => ids.has(r.id));
+        if (!hit.length) throw fail('Není vybrané žádné doplnění.');
+        for (const r of hit) r.ignor = !!b.ignor;
+        await save(); onChange(summary());
+        log(`Sklad: doplnění ${b.ignor ? 'označena jako nepárovat' : 'vrácena k párování'}: ${hit.length}`);
         return send(200, { ok: true });
       }
       if (req.method === 'POST' && path === '/api/obnovit') {
@@ -290,7 +345,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
   log(`Sklad: stránka běží na portu ${port}, data v ${file} (${db.doklady.length} dokladů)`);
 
   return {
-    summary,
+    summary, knownRefills, addRefills,
     // Po každém stažení: seznam zboží v automatu a kolik kusů v něm chybí (jen pro informaci ve formuláři).
     // prodeje: { dnes: {nazev: [ks, tržba]}, vcera?: {...}, mesic?: {...} } – ukládá se historie po dnech pro nákupní seznam.
     async setMachineItems(items, prodeje = {}) {

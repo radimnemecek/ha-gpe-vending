@@ -24,7 +24,7 @@ if (!opt.username || !opt.password) {
 process.env.GPE_URL = opt.url.endsWith('/') ? opt.url : opt.url + '/';
 process.env.GPE_OUT ||= '/config/debug';
 const { login } = await import('./gpe.mjs');
-const { listMachines, getStock, getSalesMulti } = await import('./data.mjs');
+const { listMachines, getStock, getSalesMulti, getRefills } = await import('./data.mjs');
 const { startSklad } = await import('./sklad.mjs');
 
 const cfg = {
@@ -254,7 +254,7 @@ async function cycle(forced = false) {
   const started = new Date();
   log('Stahuji data…');
   const { browser, page } = await login(cfg);
-  let machines, stocks = [];
+  let machines, stocks = [], refills = null;
   const sales = {}; // klíč období → { data, fetchedAt }
   try {
     machines = await listMachines(page);
@@ -276,6 +276,11 @@ async function cycle(forced = false) {
       if (fresh.length) log(`Staženy prodeje za: ${fresh.map((p) => PERIODS[p].label).join(', ')} (1× denně)`);
     }
     Object.assign(sales, dailyCache.data);
+    // Doplnění automatu pro párování s doklady skladu; když se nepovede, zbytek dat se i tak uloží.
+    if (sklad) {
+      try { refills = await getRefills(page, sklad.knownRefills()); }
+      catch (e) { log('Doplnění z automatu se nepodařilo načíst:', e.message.split('\n')[0]); }
+    }
   } finally {
     await browser.close().catch(() => {});
   }
@@ -299,6 +304,7 @@ async function cycle(forced = false) {
       vcera: sumSales((st) => st.periods.vcera?.stazeno && st.periods.vcera.polozky),
       mesic: sumSales((st) => st.periods.tento_mesic?.stazeno && st.periods.tento_mesic.polozky),
     };
+    if (refills?.length) log(`Sklad: nová doplnění automatu: ${sklad.addRefills(refills)}`);
     await sklad.setMachineItems(inMachines, prodeje).catch((e) => log('Sklad – nelze uložit seznam zboží:', e.message));
   }
   const sendDiscovery = async () => {

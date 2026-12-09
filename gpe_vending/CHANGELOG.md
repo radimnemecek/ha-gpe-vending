@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.6.0
+- Sklad: doplněk stahuje z portálu záznamy o doplnění automatu (Zařízení → Doplnění) a v záložce „Nový doklad“
+  je nabízí k zapsání. Zaškrtneš jedno nebo víc doplnění a vytvoříš z nich koncept výdejky; doplněné a odebrané
+  kusy se u každého zboží sečtou. Zboží, kterého se z automatu víc vyndalo, se nabídne jako koncept příjemky bez ceny.
+- Nic se neukládá samo: doplnění se označí jako vyřízené až uložením dokladu. Storno dokladu ho vrátí mezi nevyřízená.
+  Doplnění, které zapisovat nechceš, jde označit „Nepárovat“.
+- Senzor „Sklad“ má nový atribut `nesparovana_doplneni`.
+- Tlačítko „Předvyplnit podle toho, co v automatu chybí“ je nahrazené koncepty z doplnění.
+
 ## 0.5.2
 - Nákup: vedle výpočtu systému jde zadat vlastní počet kusů (0 = nekupovat). Platí pro stránku i senzor „Nákupní seznam“;
   po naskladnění zboží příjemkou se vlastní počet zruší.

@@ -56,7 +56,9 @@ Slouží k vedení zásob, kterými automat doplňuješ. Všechno se zadává ru
 - **Příjemka** – zboží, které přibylo do skladu. Nepovinně dodavatel, cena za kus bez DPH a sazba DPH;
   z řádků s cenou se počítá průměrná nákupní cena zboží, řádky bez ceny se do ní nepočítají.
 - **Výdejka** – zboží, které ze skladu ubylo; u dokladu zvolíš důvod (do automatu, odpis, vratka dodavateli, jiné).
-  Tlačítko „Předvyplnit“ jen navrhne počty podle toho, co v automatu chybí – uložíš je až ty.
+  Nahoře v záložce „Nový doklad“ je seznam doplnění automatu stažených z portálu. Zaškrtni ta, která chceš
+  zapsat jedním dokladem, a dej „Vytvořit koncept“ – počty zkontroluješ a uložíš ty. Doplnění, které zapisovat
+  nechceš, označ „Nepárovat“.
 - **Inventura** – napíšeš skutečný počet kusů, rozdíl se zapíše sám.
 - **Doklady** – historie; doklad jde opravit (původní se stornuje a nahradí) nebo stornovat. Nic se nemaže.
 

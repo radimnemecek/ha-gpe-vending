@@ -197,3 +197,68 @@ function parseSales(t, interval) {
     machines,
   };
 }
+
+/**
+ * Doplnění automatu (stránka Zařízení → Doplnění): nejnovější záznamy s rozpisem zboží.
+ * Rozpis se na webu ukáže až po rozkliknutí řádku, proto se rozklikávají jen záznamy,
+ * které ještě neznáme: `known` = { "čas|zařízení|dávka": kolik takových záznamů už máme }.
+ * Vrací [{ cas: 'YYYY-MM-DDTHH:MM', zarizeni, davka, polozky: [{ nazev, doplneno, odebrano }] }].
+ */
+export async function getRefills(page, known = {}) {
+  await page.goto(new URL('Machines/Refills', base()).href, { waitUntil: 'domcontentloaded' });
+  await waitForTable(page, 'Číslo dávky', { needRows: false });
+  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const read = () => page.evaluate(() => {
+    const t = [...document.querySelectorAll('table')].find((t) =>
+      [...t.querySelectorAll(':scope > thead th')].some((th) => th.innerText.trim() === 'Číslo dávky'));
+    if (!t) return [];
+    const h = [...t.querySelectorAll(':scope > thead th')].map((th) => th.innerText.trim());
+    const out = [];
+    const trs = [...t.querySelectorAll(':scope > tbody > tr')];
+    trs.forEach((tr, i) => {
+      if (tr.cells.length < 4) return; // řádek s rozpisem
+      const cell = (n) => tr.cells[h.indexOf(n)]?.innerText.trim() ?? '';
+      const next = trs[i + 1];
+      const inner = next && next.cells.length === 1 ? next.querySelector('table') : null;
+      let polozky = null;
+      if (inner) {
+        const ih = [...inner.querySelectorAll('thead th')].map((th) => th.innerText.trim());
+        polozky = [...inner.querySelectorAll('tbody tr')].map((r) => ({
+          nazev: r.cells[ih.indexOf('Název zboží')]?.innerText.trim() ?? '',
+          doplneno: r.cells[ih.indexOf('Doplněno')]?.innerText.trim() ?? '',
+          odebrano: r.cells[ih.indexOf('Odebráno')]?.innerText.trim() ?? '',
+        }));
+      }
+      out.push({ index: out.length, casRaw: cell('Datum a čas'), zarizeni: cell('Zařízení'), davka: cell('Číslo dávky'), polozky });
+    });
+    return out;
+  });
+  const toIso = (s) => { const m = s.match(/(\d{2})\.(\d{2})\.(\d{4}) (\d{2}):(\d{2})/); return m ? `${m[3]}-${m[2]}-${m[1]}T${m[4]}:${m[5]}` : null; };
+  const key = (r) => `${toIso(r.casRaw)}|${r.zarizeni}|${r.davka}`;
+  let rows = (await read()).filter((r) => toIso(r.casRaw));
+  const count = {};
+  for (const r of rows) count[key(r)] = (count[key(r)] ?? 0) + 1;
+  const wanted = rows.filter((r) => count[key(r)] !== (known[key(r)] ?? 0));
+  // Označit hlavní řádky tabulky, ať se dají spolehlivě najít i po rozbalení rozpisů.
+  await page.evaluate(() => {
+    const t = [...document.querySelectorAll('table')].find((t) => [...t.querySelectorAll(':scope > thead th')].some((th) => th.innerText.trim() === 'Číslo dávky'));
+    [...t.querySelectorAll(':scope > tbody > tr')].filter((tr) => tr.cells.length >= 4).forEach((tr, i) => tr.setAttribute('data-gpe-row', i));
+  });
+  for (const r of wanted) {
+    if (r.polozky) continue;
+    await page.locator(`tr[data-gpe-row="${r.index}"] > td:first-child button`).click({ timeout: 10_000 });
+    await page.waitForFunction((i) => {
+      const t = [...document.querySelectorAll('table')].find((t) => [...t.querySelectorAll(':scope > thead th')].some((th) => th.innerText.trim() === 'Číslo dávky'));
+      const main = [...t.querySelectorAll(':scope > tbody > tr')].filter((tr) => tr.cells.length >= 4)[i];
+      const next = main?.nextElementSibling;
+      return !!next && next.cells.length === 1 && !!next.querySelector('table tbody tr');
+    }, r.index, { timeout: 10_000 });
+  }
+  if (wanted.length) rows = (await read()).filter((r) => toIso(r.casRaw));
+  const want = new Set(wanted.map((r) => r.index));
+  return rows.filter((r) => want.has(r.index) && r.polozky).map((r) => ({
+    cas: toIso(r.casRaw), zarizeni: r.zarizeni, davka: r.davka,
+    polozky: r.polozky.filter((p) => p.nazev && p.nazev !== 'Název zboží').map((p) => ({ nazev: p.nazev, doplneno: num(p.doplneno) ?? 0, odebrano: Math.abs(num(p.odebrano) ?? 0) })),
+  }));
+}
