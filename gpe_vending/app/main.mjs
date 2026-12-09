@@ -24,7 +24,7 @@ if (!opt.username || !opt.password) {
 process.env.GPE_URL = opt.url.endsWith('/') ? opt.url : opt.url + '/';
 process.env.GPE_OUT ||= '/config/debug';
 const { login } = await import('./gpe.mjs');
-const { listMachines, getStock, getSalesMulti, getRefills } = await import('./data.mjs');
+const { listMachines, getStock, getSalesMulti, getRefills, getCatalog } = await import('./data.mjs');
 const { startSklad } = await import('./sklad.mjs');
 
 const cfg = {
@@ -54,6 +54,7 @@ const periods = [
 const wantToday = periods.includes('dnes') || !!opt.item_sales_sensors;
 // Ostatní období se stahují jen 1× denně (a po restartu / tlačítku „Stáhnout teď“).
 const dailyCache = { day: null, data: {} };
+let catalogDay = null; // katalog zboží se stahuje jednou denně (a při ručním „Načíst teď“)
 const wantedIds = (opt.machine_ids || []).map(String).map((s) => s.trim()).filter(Boolean);
 
 // ---------- pomocné ----------
@@ -254,7 +255,7 @@ async function cycle(forced = false) {
   const started = new Date();
   log('Stahuji data…');
   const { browser, page } = await login(cfg);
-  let machines, stocks = [], refills = null;
+  let machines, stocks = [], refills = null, catalog = null;
   const sales = {}; // klíč období → { data, fetchedAt }
   try {
     machines = await listMachines(page);
@@ -280,6 +281,10 @@ async function cycle(forced = false) {
     if (sklad) {
       try { refills = await getRefills(page, sklad.knownRefills()); }
       catch (e) { log('Doplnění z automatu se nepodařilo načíst:', e.message.split('\n')[0]); }
+      if (catalogDay !== today || forced) {
+        try { catalog = await getCatalog(page); catalogDay = today; log(`Katalog zboží: ${catalog.length} položek`); }
+        catch (e) { log('Katalog zboží se nepodařilo načíst:', e.message.split('\n')[0]); }
+      }
     }
   } finally {
     await browser.close().catch(() => {});
@@ -305,6 +310,7 @@ async function cycle(forced = false) {
       mesic: sumSales((st) => st.periods.tento_mesic?.stazeno && st.periods.tento_mesic.polozky),
     };
     if (refills?.length) log(`Sklad: nová doplnění automatu: ${sklad.addRefills(refills)}`);
+    if (catalog?.length) sklad.setCatalog(catalog);
     await sklad.setMachineItems(inMachines, prodeje).catch((e) => log('Sklad – nelze uložit seznam zboží:', e.message));
   }
   const sendDiscovery = async () => {

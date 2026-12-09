@@ -204,6 +204,29 @@ function parseSales(t, interval) {
  * které ještě neznáme: `known` = { "čas|zařízení|dávka": kolik takových záznamů už máme }.
  * Vrací [{ cas: 'YYYY-MM-DDTHH:MM', zarizeni, davka, polozky: [{ nazev, doplneno, odebrano }] }].
  */
+/** Katalog zboží (Zboží → Katalog zboží): názvy všech položek, i těch, které právě nejsou v žádné spirále. */
+export async function getCatalog(page) {
+  await page.goto(new URL('Goods/Catalog', base()).href, { waitUntil: 'domcontentloaded' });
+  await waitForTable(page, 'Název');
+  await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+  await page.waitForTimeout(1000);
+  const all = new Set();
+  // Katalog bývá na jedné stránce; kdyby měl stránkování, projde se až 40 stran.
+  for (let i = 0; i < 40; i++) {
+    const names = await page.evaluate(() => {
+      const t = [...document.querySelectorAll('table')].find((t) => [...t.querySelectorAll('thead th')].some((th) => th.innerText.trim() === 'Název'));
+      return [...t.querySelectorAll(':scope > tbody > tr')].map((tr) => (tr.children[0]?.innerText ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    });
+    const before = all.size;
+    names.forEach((n) => all.add(n));
+    const next = page.locator('.mud-table-pagination button[aria-label="Next page"]').first();
+    if (!(await next.count()) || (await next.isDisabled()) || all.size === before) break;
+    await next.click();
+    await page.waitForTimeout(1200);
+  }
+  return [...all];
+}
+
 export async function getRefills(page, known = {}) {
   await page.goto(new URL('Machines/Refills', base()).href, { waitUntil: 'domcontentloaded' });
   await waitForTable(page, 'Číslo dávky', { needRows: false });

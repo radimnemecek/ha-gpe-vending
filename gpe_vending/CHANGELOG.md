@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+- Sklad bere seznam zboží z katalogu na portálu (Zboží → Katalog zboží), ne jen z toho, co je právě ve spirálách.
+  Katalog se stahuje jednou denně a při „Načíst teď“. Zboží se dál páruje podle názvu – portál u skladu automatu,
+  prodejů ani doplnění jiné označení neukazuje.
+
 ## 0.9.0
 - Příjemku jde načíst ze souboru CSV (tlačítko „Načíst ze souboru“ u položek dokladu): sloupce Zboží, Kusů
   a volitelně DPH %, Cena/ks s DPH, Cena/ks bez DPH. Zboží, které ve skladu ještě není, se po potvrzení přidá.

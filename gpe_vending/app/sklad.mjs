@@ -12,7 +12,7 @@ const DUVODY = { automat: 'Do automatu', odpis: 'Odpis', vratka: 'Vratka dodavat
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export async function startSklad({ file, port, open = false, log = console.log, onChange = () => {}, hooks = {}, vatPayer = true }) {
-  let db = { doklady: [], zbozi: [], automat: {}, cisla: {}, prodeje: {}, mesic: null, nastaveni: { cilDni: 14 }, nakup: {}, doplneni: [] };
+  let db = { doklady: [], zbozi: [], automat: {}, cisla: {}, prodeje: {}, mesic: null, nastaveni: { cilDni: 14 }, nakup: {}, doplneni: [], katalog: [] };
   try { db = { ...db, ...JSON.parse(await readFile(file, 'utf8')) }; db.nastaveni = { cilDni: 14, ...db.nastaveni }; } catch (e) {
     if (e.code !== 'ENOENT') throw new Error(`Soubor skladu ${file} nejde přečíst (${e.message}). Neměním ho – oprav ho nebo obnov ze zálohy.`);
   }
@@ -107,7 +107,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     const avg = avgPrices();
     const st = salesStats();
     const cil = db.nastaveni.cilDni;
-    const names = new Set([...Object.keys(db.automat), ...db.zbozi, ...Object.keys(s), ...db.doplneni.filter(refillOpen).flatMap((r) => r.polozky.map((p) => p.nazev))]);
+    const names = new Set([...db.katalog, ...Object.keys(db.automat), ...db.zbozi, ...Object.keys(s), ...db.doplneni.filter(refillOpen).flatMap((r) => r.polozky.map((p) => p.nazev))]);
     return [...names].sort((a, b) => a.localeCompare(b, 'cs')).map((nazev) => {
       const sklad = s[nazev] ?? 0;
       const a = db.automat[nazev];
@@ -415,6 +415,8 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     summary, knownRefills, addRefills,
     // Po každém stažení: seznam zboží v automatu a kolik kusů v něm chybí (jen pro informaci ve formuláři).
     // prodeje: { dnes: {nazev: [ks, tržba]}, vcera?: {...}, mesic?: {...} } – ukládá se historie po dnech pro nákupní seznam.
+    // Celý katalog zboží z portálu: sklad pak nabízí i zboží, které právě není v žádné spirále. Uloží se s nejbližším setMachineItems.
+    setCatalog(list) { db.katalog = [...new Set(list.map((n) => String(n).trim()).filter(Boolean))]; },
     async setMachineItems(items, prodeje = {}) {
       db.automat = items;
       db.automatStazeno = new Date().toISOString();
