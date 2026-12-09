@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.1
+- Příjemka: čtyři propojená cenová pole (za kus bez DPH / s DPH, celkem bez DPH / s DPH). Vyplníš kterékoli,
+  ostatní se dopočítají; ukládá se jen cena za kus bez DPH.
+- Cenová pole přes celou šířku řádku, upravený výběr sazby DPH.
+
 ## 0.4.0
 - Příjemka: nepovinný dodavatel, cena za kus bez DPH a sazba DPH. Součty na dokladu a v exportu CSV.
 - Průměrná nákupní cena zboží (vážený průměr jen z řádků příjemek s vyplněnou cenou) na stránce Sklad

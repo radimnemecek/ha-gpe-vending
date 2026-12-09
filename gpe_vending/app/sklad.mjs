@@ -95,7 +95,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
           // Cena (za kus bez DPH) a DPH jsou nepovinné; řádek bez ceny se do průměrné ceny nepočítá.
           const cena = optNumber(p.cena, `Cena u „${nazev}“`, 1e6);
           const dph = optNumber(p.dph, `DPH u „${nazev}“`, 100);
-          if (cena != null) line.cena = round2(cena);
+          if (cena != null) line.cena = Math.round(cena * 1e4) / 1e4; // 4 desetinná místa, ať sedí i cena zadaná jako celkem s DPH
           if (dph != null) line.dph = dph;
         }
         polozky.push(line);

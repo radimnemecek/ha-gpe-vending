@@ -54,9 +54,15 @@
   .msg.err { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
   .empty { padding: 24px 12px; text-align: center; color: var(--muted); }
   .hint { color: var(--muted); font-size: 13px; margin: -4px 2px 12px; }
-  .extra { display: flex; gap: 8px; margin-top: 8px; }
-  .extra input { flex: 1; min-width: 0; padding: 7px 9px; font-size: 15px; }
-  .extra select { font: inherit; font-size: 15px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 7px 6px; }
+  .extra { flex: 0 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding-top: 2px; }
+  .extra > :first-child { grid-column: 1 / -1; }
+  @media (min-width: 640px) { .extra { grid-template-columns: 0.8fr repeat(4, 1fr); } .extra > :first-child { grid-column: auto; } }
+  .extra label { margin: 0 0 3px 2px; font-size: 12px; }
+  .extra input { padding: 7px 9px; font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; }
+  .extra input:disabled { opacity: .55; }
+  .extra select { font: inherit; font-size: 15px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 7px 30px 7px 9px; width: 100%;
+    appearance: none; -webkit-appearance: none; background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
   .tot td { font-weight: 700; }
   [hidden] { display: none !important; }
 </style>
@@ -121,12 +127,27 @@ const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const LABEL = { prijem: 'Příjemka', vydej: 'Výdejka', inventura: 'Inventura' };
 const HINT = {
-  prijem: 'Zboží, které přibylo do skladu (nákup). Vyplň počet kusů jen u toho, co přišlo. Cena za kus bez DPH a sazba DPH jsou nepovinné – řádek bez ceny se do průměrné nákupní ceny nepočítá.',
+  prijem: 'Zboží, které přibylo do skladu (nákup). Vyplň počet kusů jen u toho, co přišlo. Ceny jsou nepovinné: vyplň kterékoli jedno cenové pole a ostatní se dopočítají. Řádek bez ceny se do průměrné nákupní ceny nepočítá.',
   vydej: 'Zboží, které jsi ze skladu odnesl do automatu. Vyplň počet kusů jen u toho, co jsi vzal.',
   inventura: 'Přepočítání skladu. U zboží, které jsi spočítal, napiš skutečný počet kusů – rozdíl se zapíše sám. Prázdná pole se nemění.',
 };
 let data = { zbozi: [], doklady: [] };
-let typ = 'prijem', qty = {}, cena = {}, dph = {}, nahrazuje = null;
+let typ = 'prijem', qty = {}, cena = {}, dph = {}, src = {}, nahrazuje = null;
+const PRICE_FIELDS = [['kb', 'Cena za kus bez DPH'], ['ks', 'Cena za kus s DPH'], ['cb', 'Celkem bez DPH'], ['cs', 'Celkem s DPH']];
+const fmtNum = (n) => (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');
+// Cena za kus bez DPH spočítaná z pole, které bylo vyplněno naposledy.
+function unitPrice(n) {
+  const v = parseNum(src[n]?.hodnota), q = Number(qty[n]) || 0;
+  const r = dph[n] === '' || dph[n] == null ? null : Number(dph[n]);
+  if (v == null || v < 0) return null;
+  switch (src[n].pole) {
+    case 'kb': return v;
+    case 'ks': return r == null ? null : v / (1 + r / 100);
+    case 'cb': return q > 0 ? v / q : null;
+    case 'cs': return r == null || q <= 0 ? null : v / q / (1 + r / 100);
+  }
+  return null;
+}
 const kc = (n) => n.toLocaleString('cs-CZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Kč';
 const parseNum = (v) => { const n = Number(String(v ?? '').trim().replace(/\s/g, '').replace(',', '.')); return String(v ?? '').trim() === '' || !Number.isFinite(n) ? null : n; };
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
@@ -210,21 +231,44 @@ function renderNovy() {
     inp.setAttribute('aria-label', `${z.nazev} – počet kusů`);
     const left = el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: sub }));
     let extra = null;
+    let recalc = () => {};
     if (typ === 'prijem') {
-      const price = el('input', { type: 'text', inputMode: 'decimal', placeholder: z.posledniCena != null ? `Cena/ks, minule ${String(z.posledniCena).replace('.', ',')}` : 'Cena/ks bez DPH', value: cena[z.nazev] ?? '' });
-      price.setAttribute('aria-label', `${z.nazev} – cena za kus bez DPH`);
-      price.addEventListener('input', () => { if (price.value.trim() === '') delete cena[z.nazev]; else cena[z.nazev] = price.value; renderSouhrn(); });
-      const vat = el('select', {}, el('option', { value: '', textContent: 'DPH –' }), ...[0, 12, 21].map((r) => el('option', { value: String(r), textContent: `DPH ${r} %` })));
-      vat.setAttribute('aria-label', `${z.nazev} – sazba DPH`);
-      if (dph[z.nazev] == null && qty[z.nazev] == null && z.posledniDph != null) dph[z.nazev] = String(z.posledniDph);
-      vat.value = dph[z.nazev] ?? '';
-      if (vat.value === '' && dph[z.nazev]) { vat.append(el('option', { value: dph[z.nazev], textContent: `DPH ${dph[z.nazev]} %` })); vat.value = dph[z.nazev]; }
-      vat.addEventListener('change', () => { dph[z.nazev] = vat.value; renderSouhrn(); });
-      extra = el('div', { className: 'extra', hidden: !(Number(qty[z.nazev]) > 0) }, price, vat);
-      left.append(extra);
+      const n = z.nazev;
+      const vat = el('select', {}, el('option', { value: '', textContent: 'neuvedeno' }), ...[0, 12, 21].map((r) => el('option', { value: String(r), textContent: `${r} %` })));
+      vat.id = `f-dph-${list.children.length}`;
+      vat.setAttribute('aria-label', `${n} – sazba DPH`);
+      if (dph[n] == null && qty[n] == null && z.posledniDph != null) dph[n] = String(z.posledniDph);
+      if (dph[n] && ![0, 12, 21].includes(Number(dph[n]))) vat.append(el('option', { value: dph[n], textContent: `${dph[n]} %` }));
+      vat.value = dph[n] ?? '';
+      const fields = {};
+      const cells = PRICE_FIELDS.map(([key, label]) => {
+        const f = el('input', { type: 'text', inputMode: 'decimal', id: `f-${key}-${list.children.length}` });
+        f.setAttribute('aria-label', `${n} – ${label}`);
+        f.addEventListener('input', () => { src[n] = { pole: key, hodnota: f.value }; recalc(); renderSouhrn(); });
+        fields[key] = f;
+        return el('div', {}, el('label', { htmlFor: f.id, textContent: label }), f);
+      });
+      // Jedno pole je „zdroj“ (to, které jsi vyplnil naposledy); ostatní se z něj dopočítají.
+      recalc = () => {
+        const r = dph[n] === '' || dph[n] == null ? null : Number(dph[n]);
+        const u = unitPrice(n);
+        if (u == null) delete cena[n]; else cena[n] = u;
+        const q = Number(qty[n]) || 0;
+        const vals = { kb: u, ks: u == null || r == null ? null : u * (1 + r / 100), cb: u == null ? null : u * q, cs: u == null || r == null ? null : u * q * (1 + r / 100) };
+        for (const [key] of PRICE_FIELDS) {
+          const f = fields[key];
+          f.disabled = r == null && (key === 'ks' || key === 'cs');
+          f.placeholder = f.disabled ? 'zvol DPH' : key === 'kb' && z.posledniCena != null ? `minule ${fmtNum(z.posledniCena)}` : '';
+          if (src[n]?.pole === key && !f.disabled) { if (f.value !== src[n].hodnota) f.value = src[n].hodnota; }
+          else f.value = vals[key] == null ? '' : fmtNum(vals[key]);
+        }
+      };
+      vat.addEventListener('change', () => { dph[n] = vat.value; recalc(); renderSouhrn(); });
+      extra = el('div', { className: 'extra', hidden: !(Number(qty[n]) > 0) }, el('div', {}, el('label', { htmlFor: vat.id, textContent: 'Sazba DPH' }), vat), ...cells);
+      recalc();
     }
-    inp.addEventListener('input', () => { if (inp.value === '') delete qty[z.nazev]; else qty[z.nazev] = inp.value; if (extra) extra.hidden = !(Number(inp.value) > 0); renderSouhrn(); });
-    list.append(el('div', { className: 'row', style: 'align-items:flex-start' }, left, inp));
+    inp.addEventListener('input', () => { if (inp.value === '') delete qty[z.nazev]; else qty[z.nazev] = inp.value; if (extra) extra.hidden = !(Number(inp.value) > 0); recalc(); renderSouhrn(); });
+    list.append(el('div', { className: 'row', style: 'flex-wrap:wrap' }, left, inp, ...(extra ? [extra] : [])));
   }
   if (!list.children.length) list.append(el('div', { className: 'empty', textContent: 'Nic nenalezeno.' }));
   renderSouhrn();
@@ -232,18 +276,21 @@ function renderNovy() {
 function filled() {
   return Object.entries(qty).filter(([, v]) => v !== '' && (typ === 'inventura' || Number(v) > 0)).map(([nazev, ks]) => ({
     nazev, ks: Number(ks),
-    ...(typ === 'prijem' ? { cena: cena[nazev] ?? '', dph: cena[nazev] != null ? dph[nazev] ?? '' : '' } : {}),
+    ...(typ === 'prijem' ? { cena: cena[nazev] != null ? Math.round(cena[nazev] * 1e4) / 1e4 : '', dph: cena[nazev] != null ? dph[nazev] ?? '' : '' } : {}),
   }));
 }
 function renderSouhrn() {
   const f = filled();
   let text = f.length ? `${f.length} ${f.length === 1 ? 'položka' : f.length < 5 ? 'položky' : 'položek'}${typ === 'inventura' ? '' : `, ${f.reduce((a, i) => a + i.ks, 0)} ks`}` : 'Zatím nic nevyplněno';
-  const priced = f.filter((i) => parseNum(i.cena) != null);
-  if (priced.length) text += ` · ${kc(priced.reduce((a, i) => a + i.ks * parseNum(i.cena), 0))} bez DPH`;
+  const priced = f.filter((i) => i.cena !== '' && i.cena != null);
+  if (priced.length) {
+    text += ` · ${kc(priced.reduce((a, i) => a + i.ks * i.cena, 0))} bez DPH`;
+    if (priced.every((i) => i.dph !== '')) text += `, ${kc(priced.reduce((a, i) => a + i.ks * i.cena * (1 + Number(i.dph) / 100), 0))} s DPH`;
+  }
   $('#souhrn').textContent = text;
   $('#ulozit').disabled = !f.length;
 }
-function resetForm() { qty = {}; cena = {}; dph = {}; nahrazuje = null; $('#poznamka').value = ''; $('#dodavatel').value = ''; $('#datum').value = today(); $('#hledat-novy').value = ''; renderNovy(); }
+function resetForm() { qty = {}; cena = {}; dph = {}; src = {}; nahrazuje = null; $('#poznamka').value = ''; $('#dodavatel').value = ''; $('#datum').value = today(); $('#hledat-novy').value = ''; renderNovy(); }
 
 function renderDoklady() {
   const list = $('#doklady-list'); list.replaceChildren();
@@ -285,7 +332,8 @@ function renderDoklady() {
 }
 function editDoc(d) {
   typ = d.typ; nahrazuje = d.id; qty = Object.fromEntries(d.polozky.map((p) => [p.nazev, String(p.ks)]));
-  cena = Object.fromEntries(d.polozky.filter((p) => p.cena != null).map((p) => [p.nazev, String(p.cena).replace('.', ',')]));
+  cena = {};
+  src = Object.fromEntries(d.polozky.filter((p) => p.cena != null).map((p) => [p.nazev, { pole: 'kb', hodnota: String(p.cena).replace('.', ',') }]));
   dph = Object.fromEntries(d.polozky.map((p) => [p.nazev, p.dph != null ? String(p.dph) : '']));
   $('#dodavatel').value = d.dodavatel || '';
   $('#datum').value = d.datum; $('#poznamka').value = d.poznamka; $('#hledat-novy').value = '';
