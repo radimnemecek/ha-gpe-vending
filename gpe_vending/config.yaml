@@ -1,5 +1,5 @@
 name: GPE Vending (A5Web)
-version: "0.2.2"
+version: "0.3.0"
 slug: gpe_vending
 description: Sklad a prodeje výdejních automatů z portálu IMA A5Web (gpe.vending.ima.cz) jako entity v Home Assistantu
 url: https://github.com/radimnemecek/ha-gpe-vending
@@ -9,6 +9,10 @@ arch:
 init: false
 startup: application
 boot: auto
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:warehouse
+panel_title: Sklad automatu
 services:
   - mqtt:want
 map:

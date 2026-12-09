@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Sklad</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --card: #fff; --text: #1c1e21; --muted: #6b7280; --line: #e3e5e8;
+    --accent: #e8590c; --accent-text: #fff; --ok: #2f7d4f; --warn: #b45309; --bad: #b42318; --field: #fff;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #111315; --card: #1c1f22; --text: #e6e8ea; --muted: #9aa1a9; --line: #2c3035; --ok: #5cc08a; --warn: #f0a04b; --bad: #f47b6f; --field: #14171a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 12px 12px 96px; }
+  h1 { font-size: 20px; margin: 8px 4px 12px; }
+  nav { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 12px; }
+  nav button, .seg button { flex: 1; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; padding: 10px 6px; border-radius: 9px; cursor: pointer; }
+  nav button.on, .seg button.on { background: var(--accent); color: var(--accent-text); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
+  .pad { padding: 12px; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
+  .row:first-child { border-top: 0; }
+  .grow { flex: 1; min-width: 0; }
+  .name { font-weight: 600; overflow-wrap: anywhere; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .num { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; white-space: nowrap; }
+  .num small { font-weight: 500; font-size: 13px; color: var(--muted); }
+  .neg { color: var(--bad); } .zero { color: var(--muted); } .plus { color: var(--ok); }
+  input, textarea { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; width: 100%; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input.qty { width: 84px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px 2px; }
+  .seg { display: flex; gap: 4px; background: var(--bg); border-radius: 10px; padding: 4px; margin-bottom: 12px; }
+  .cols { display: flex; gap: 10px; } .cols > * { flex: 1; }
+  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 9px; cursor: pointer; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .btn.danger { color: var(--bad); }
+  .btn:disabled { opacity: .5; }
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .bar > div { max-width: 736px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; border: 1px solid currentColor; }
+  .t-prijem { color: var(--ok); } .t-vydej { color: var(--warn); } .t-inventura { color: var(--muted); }
+  .storno .name, .storno .num { text-decoration: line-through; color: var(--muted); }
+  .items { padding: 0 12px 12px; font-size: 14px; }
+  .items table { width: 100%; border-collapse: collapse; }
+  .items td { padding: 4px 0; border-top: 1px solid var(--line); }
+  .items td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .actions { display: flex; gap: 8px; margin-top: 10px; }
+  .msg { padding: 10px 12px; border-radius: 9px; margin-bottom: 12px; font-weight: 600; }
+  .msg.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .msg.err { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+  .empty { padding: 24px 12px; text-align: center; color: var(--muted); }
+  .hint { color: var(--muted); font-size: 13px; margin: -4px 2px 12px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sklad</h1>
+  <nav>
+    <button data-tab="sklad" class="on">Sklad</button>
+    <button data-tab="novy">Nový doklad</button>
+    <button data-tab="doklady">Doklady</button>
+  </nav>
+  <div id="msg" class="msg" hidden></div>
+
+  <section id="tab-sklad">
+    <div class="card pad"><input id="hledat-sklad" type="search" placeholder="Hledat zboží"></div>
+    <div class="card" id="sklad-list"></div>
+    <div class="card pad">
+      <label for="nove-zbozi">Přidat zboží, které v automatu není</label>
+      <div class="cols"><input id="nove-zbozi" maxlength="80" placeholder="Název zboží"><button class="btn" id="pridat-zbozi" style="flex:0 0 auto">Přidat</button></div>
+    </div>
+  </section>
+
+  <section id="tab-novy" hidden>
+    <div class="card pad">
+      <div id="oprava" class="msg ok" hidden></div>
+      <div class="seg" id="typ">
+        <button data-typ="prijem" class="on">Příjemka</button>
+        <button data-typ="vydej">Výdejka</button>
+        <button data-typ="inventura">Inventura</button>
+      </div>
+      <p class="hint" id="typ-hint"></p>
+      <div class="cols">
+        <div><label for="datum">Datum</label><input id="datum" type="date"></div>
+        <div><label for="poznamka">Poznámka (nepovinná)</label><input id="poznamka" maxlength="200"></div>
+      </div>
+    </div>
+    <div class="card pad"><input id="hledat-novy" type="search" placeholder="Hledat zboží"></div>
+    <div class="card" id="novy-list"></div>
+    <div class="bar"><div>
+      <div class="grow sub" id="souhrn"></div>
+      <button class="btn" id="zrusit">Vymazat</button>
+      <button class="btn primary" id="ulozit">Uložit doklad</button>
+    </div></div>
+  </section>
+
+  <section id="tab-doklady" hidden>
+    <div class="card" id="doklady-list"></div>
+    <p style="text-align:center"><a class="btn" href="export.csv" style="text-decoration:none;display:inline-block">Stáhnout všechny doklady (CSV pro Excel)</a></p>
+  </section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const LABEL = { prijem: 'Příjemka', vydej: 'Výdejka', inventura: 'Inventura' };
+const HINT = {
+  prijem: 'Zboží, které přibylo do skladu (nákup). Vyplň počet kusů jen u toho, co přišlo.',
+  vydej: 'Zboží, které jsi ze skladu odnesl do automatu. Vyplň počet kusů jen u toho, co jsi vzal.',
+  inventura: 'Přepočítání skladu. U zboží, které jsi spočítal, napiš skutečný počet kusů – rozdíl se zapíše sám. Prázdná pole se nemění.',
+};
+let data = { zbozi: [], doklady: [] };
+let typ = 'prijem', qty = {}, nahrazuje = null;
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+const fmtDate = (s) => { const [y, m, d] = s.split('-'); return `${+d}. ${+m}. ${y}`; };
+
+function flash(text, ok = true) {
+  const m = $('#msg'); m.textContent = text; m.className = 'msg ' + (ok ? 'ok' : 'err'); m.hidden = false;
+  clearTimeout(flash.t); if (ok) flash.t = setTimeout(() => (m.hidden = true), 5000);
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+async function api(path, body) {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.chyba || 'Nepodařilo se spojit s doplňkem.');
+  return j;
+}
+async function load() { data = await api('api/stav'); render(); }
+
+function showTab(t) {
+  for (const b of document.querySelectorAll('nav button')) b.classList.toggle('on', b.dataset.tab === t);
+  for (const s of ['sklad', 'novy', 'doklady']) $('#tab-' + s).hidden = s !== t;
+}
+const match = (name, q) => name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
+
+function renderSklad() {
+  const q = $('#hledat-sklad').value.trim();
+  const list = $('#sklad-list'); list.replaceChildren();
+  const rows = data.zbozi.filter((z) => match(z.nazev, q));
+  if (!rows.length) return list.append(el('div', { className: 'empty', textContent: data.zbozi.length ? 'Nic nenalezeno.' : 'Zatím tu není žádné zboží. Seznam se načte z automatu po prvním stažení dat.' }));
+  for (const z of rows) {
+    const sub = z.vAutomatu ? (z.chybi > 0 ? `V automatu chybí ${z.chybi} ks` : 'Automat je plný') : 'Není v automatu';
+    list.append(el('div', { className: 'row' },
+      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: sub })),
+      el('div', { className: 'num ' + (z.sklad < 0 ? 'neg' : z.sklad === 0 ? 'zero' : ''), innerHTML: `${z.sklad} <small>ks</small>` })));
+  }
+}
+
+function renderNovy() {
+  for (const b of document.querySelectorAll('#typ button')) b.classList.toggle('on', b.dataset.typ === typ);
+  $('#typ-hint').textContent = HINT[typ];
+  $('#oprava').hidden = !nahrazuje;
+  if (nahrazuje) $('#oprava').textContent = `Opravuješ doklad ${nahrazuje}. Po uložení se původní doklad stornuje a nahradí tímto.`;
+  const q = $('#hledat-novy').value.trim();
+  const list = $('#novy-list'); list.replaceChildren();
+  for (const z of data.zbozi.filter((z) => match(z.nazev, q))) {
+    let sub = `Skladem ${z.sklad} ks`;
+    if (typ === 'vydej' && z.vAutomatu) sub += z.chybi > 0 ? ` · v automatu chybí ${z.chybi} ks` : ' · automat je plný';
+    const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, placeholder: typ === 'inventura' ? String(z.sklad) : '0', value: qty[z.nazev] ?? '' });
+    inp.setAttribute('aria-label', `${z.nazev} – počet kusů`);
+    inp.addEventListener('input', () => { if (inp.value === '') delete qty[z.nazev]; else qty[z.nazev] = inp.value; renderSouhrn(); });
+    list.append(el('div', { className: 'row' },
+      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: sub })), inp));
+  }
+  if (!list.children.length) list.append(el('div', { className: 'empty', textContent: 'Nic nenalezeno.' }));
+  renderSouhrn();
+}
+function filled() {
+  return Object.entries(qty).filter(([, v]) => v !== '' && (typ === 'inventura' || Number(v) > 0)).map(([nazev, ks]) => ({ nazev, ks: Number(ks) }));
+}
+function renderSouhrn() {
+  const f = filled();
+  $('#souhrn').textContent = f.length ? `${f.length} položek${typ === 'inventura' ? '' : `, ${f.reduce((a, i) => a + i.ks, 0)} ks`}` : 'Zatím nic nevyplněno';
+  $('#ulozit').disabled = !f.length;
+}
+function resetForm() { qty = {}; nahrazuje = null; $('#poznamka').value = ''; $('#datum').value = today(); $('#hledat-novy').value = ''; renderNovy(); }
+
+function renderDoklady() {
+  const list = $('#doklady-list'); list.replaceChildren();
+  if (!data.doklady.length) return list.append(el('div', { className: 'empty', textContent: 'Zatím žádné doklady.' }));
+  for (const d of data.doklady) {
+    const total = d.polozky.reduce((a, p) => a + p.ks, 0);
+    const sign = d.typ === 'vydej' ? '−' : d.typ === 'prijem' ? '+' : total > 0 ? '+' : total < 0 ? '−' : '';
+    const head = el('div', { className: 'row' + (d.storno ? ' storno' : ''), style: 'cursor:pointer' },
+      el('div', { className: 'grow' },
+        el('div', { className: 'name' }, el('span', { className: `tag t-${d.typ}`, textContent: LABEL[d.typ] }), ` ${d.id}`),
+        el('div', { className: 'sub', textContent: `${fmtDate(d.datum)}${d.poznamka ? ' · ' + d.poznamka : ''}${d.storno ? (d.nahrazen ? ` · nahrazen dokladem ${d.nahrazen}` : ' · stornováno') : ''}` })),
+      el('div', { className: 'num', innerHTML: `${sign}${Math.abs(total)} <small>ks</small>` }));
+    const body = el('div', { className: 'items', hidden: true });
+    const tb = el('table');
+    for (const p of d.polozky) {
+      const right = d.typ === 'inventura' ? `${p.puvodne} → ${p.skutecnost} ks (${p.ks > 0 ? '+' : ''}${p.ks})` : `${p.ks} ks`;
+      tb.append(el('tr', {}, el('td', { textContent: p.nazev }), el('td', { textContent: right })));
+    }
+    body.append(tb);
+    if (!d.storno) {
+      const act = el('div', { className: 'actions' });
+      if (d.typ !== 'inventura') act.append(el('button', { className: 'btn', textContent: 'Opravit', onclick: () => editDoc(d) }));
+      act.append(el('button', { className: 'btn danger', textContent: 'Stornovat', onclick: () => stornoDoc(d) }));
+      body.append(act);
+    }
+    head.addEventListener('click', () => (body.hidden = !body.hidden));
+    list.append(el('div', { style: 'border-top:1px solid var(--line)' }, head, body));
+  }
+  list.firstChild.style.borderTop = '0';
+}
+function editDoc(d) {
+  typ = d.typ; nahrazuje = d.id; qty = Object.fromEntries(d.polozky.map((p) => [p.nazev, String(p.ks)]));
+  $('#datum').value = d.datum; $('#poznamka').value = d.poznamka; $('#hledat-novy').value = '';
+  renderNovy(); showTab('novy');
+}
+async function stornoDoc(d) {
+  if (!confirm(`Opravdu stornovat doklad ${d.id}? Stav skladu se přepočítá, jako by doklad nebyl.`)) return;
+  try { await api('api/storno', { id: d.id }); await load(); flash(`Doklad ${d.id} je stornovaný.`); } catch (e) { flash(e.message, false); }
+}
+function render() { renderSklad(); renderNovy(); renderDoklady(); }
+
+for (const b of document.querySelectorAll('nav button')) b.addEventListener('click', () => showTab(b.dataset.tab));
+for (const b of document.querySelectorAll('#typ button')) b.addEventListener('click', () => { if (nahrazuje && b.dataset.typ === 'inventura') return; typ = b.dataset.typ; renderNovy(); });
+$('#hledat-sklad').addEventListener('input', renderSklad);
+$('#hledat-novy').addEventListener('input', renderNovy);
+$('#zrusit').addEventListener('click', resetForm);
+$('#ulozit').addEventListener('click', async () => {
+  const polozky = filled();
+  if (typ === 'vydej') {
+    const over = polozky.filter((p) => p.ks > (data.zbozi.find((z) => z.nazev === p.nazev)?.sklad ?? 0) + (nahrazuje ? Number(data.doklady.find((d) => d.id === nahrazuje)?.polozky.find((x) => x.nazev === p.nazev)?.ks ?? 0) : 0));
+    if (over.length && !confirm(`Vydáváš víc, než je vedeno skladem:\n${over.map((p) => `${p.nazev}: ${p.ks} ks`).join('\n')}\n\nStav skladu půjde do minusu. Uložit i tak?`)) return;
+  }
+  $('#ulozit').disabled = true;
+  try {
+    const r = await api('api/doklad', { typ, datum: $('#datum').value, poznamka: $('#poznamka').value, polozky, nahrazuje });
+    resetForm(); await load(); showTab('doklady'); flash(`Doklad ${r.id} je uložený.`);
+  } catch (e) { flash(e.message, false); renderSouhrn(); }
+});
+$('#pridat-zbozi').addEventListener('click', async () => {
+  try { await api('api/zbozi', { nazev: $('#nove-zbozi').value }); $('#nove-zbozi').value = ''; await load(); flash('Zboží je přidané.'); } catch (e) { flash(e.message, false); }
+});
+$('#datum').value = today();
+load().catch((e) => flash(e.message, false));
+</script>
+</body>
+</html>

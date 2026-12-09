@@ -25,6 +25,7 @@ process.env.GPE_URL = opt.url.endsWith('/') ? opt.url : opt.url + '/';
 process.env.GPE_OUT ||= '/config/debug';
 const { login } = await import('./gpe.mjs');
 const { listMachines, getStock, getSalesMulti } = await import('./data.mjs');
+const { startSklad } = await import('./sklad.mjs');
 
 const cfg = {
   url: process.env.GPE_URL,
@@ -74,6 +75,19 @@ function inActiveWindow(now = new Date()) {
   return a < b ? hm >= a && hm < b : hm >= a || hm < b; // i přes půlnoc
 }
 
+// ---------- sklad mimo automat (ruční příjemky a výdejky, stránka v postranním panelu) ----------
+const SKLAD_STATE = `${BASE}/sklad/state`;
+let publishSklad = () => {};
+let sklad = null;
+try {
+  sklad = await startSklad({
+    file: process.env.SKLAD_FILE || '/config/sklad.json',
+    port: Number(process.env.SKLAD_PORT) || 8099,
+    open: process.env.SKLAD_OPEN === '1',
+    log, onChange: (s) => publishSklad(s),
+  });
+} catch (e) { log('CHYBA: Stránku Sklad se nepodařilo spustit:', e.message); }
+
 // ---------- MQTT ----------
 async function mqttSettings() {
   if (opt.mqtt_host) {
@@ -108,6 +122,8 @@ client.on('connect', async () => {
   await client.subscribeAsync([REFRESH_CMD, `${discoveryPrefix}/status`]);
   await pub(AVAIL, 'online');
   await publishBridgeDiscovery();
+  publishSklad = (s) => pub(SKLAD_STATE, s).catch((e) => log('Sklad – MQTT:', e.message));
+  if (sklad) publishSklad(sklad.summary());
 });
 client.on('error', (e) => log('MQTT chyba:', e.message));
 client.on('message', (topic, buf) => {
@@ -128,6 +144,7 @@ async function publishBridgeDiscovery() {
     ['sensor', 'last_update', { name: 'Poslední aktualizace', device_class: 'timestamp', entity_category: 'diagnostic', state_topic: BRIDGE_STATE, value_template: '{{ value_json.last_update }}' }],
     ['binary_sensor', 'problem', { name: 'Chyba stahování', device_class: 'problem', entity_category: 'diagnostic', state_topic: BRIDGE_STATE, value_template: "{{ 'ON' if value_json.error else 'OFF' }}", json_attributes_topic: BRIDGE_STATE, json_attributes_template: "{{ {'chyba': value_json.error, 'posledni_pokus': value_json.last_attempt} | tojson }}" }],
   ];
+  if (sklad) ents.push(['sensor', 'sklad', { name: 'Sklad', unit_of_measurement: 'ks', state_class: 'measurement', icon: 'mdi:warehouse', state_topic: SKLAD_STATE, value_template: '{{ value_json.kusu }}', json_attributes_topic: SKLAD_STATE, json_attributes_template: "{{ {'polozky': value_json.polozky} | tojson }}" }]);
   for (const [comp, key, c] of ents) {
     const t = `${discoveryPrefix}/${comp}/gpe_vending_bridge/${key}/config`;
     bridgeTopics.add(t);
@@ -262,6 +279,14 @@ async function cycle(forced = false) {
   }
 
   const states = machines.map((m, i) => ({ m, st: buildState(m, stocks[i], sales) }));
+  if (sklad) {
+    // Seznam zboží a kolik kusů v automatech chybí – jen pro informaci ve formuláři skladu.
+    const inMachines = {};
+    for (const { st } of states) for (const i of Object.values(st.items)) {
+      inMachines[i.name] = { chybi: (inMachines[i.name]?.chybi ?? 0) + i.chybi };
+    }
+    await sklad.setMachineItems(inMachines).catch((e) => log('Sklad – nelze uložit seznam zboží:', e.message));
+  }
   const sendDiscovery = async () => {
     const topics = new Set(bridgeTopics);
     for (const { m, st } of states) {

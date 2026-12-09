@@ -48,6 +48,22 @@ Zařízení pro každý automat:
 - **Připojení**, **Stav**, **Poslední transakce**
 - **Sklad <zboží>** (%) – atributy `stav`, `kapacita`, `chybi`, `dochazi`
 
+## Sklad mimo automat
+
+V postranním panelu je stránka **Sklad automatu** (zapni u doplňku „Zobrazit v postranním panelu“).
+Slouží k vedení zásob, kterými automat doplňuješ. Všechno se zadává ručně, doplněk sám žádný doklad nevytváří.
+
+- **Příjemka** – zboží, které přibylo do skladu.
+- **Výdejka** – zboží, které jsi ze skladu odnesl do automatu.
+- **Inventura** – napíšeš skutečný počet kusů, rozdíl se zapíše sám.
+- **Doklady** – historie; doklad jde opravit (původní se stornuje a nahradí) nebo stornovat. Nic se nemaže.
+
+Seznam zboží se bere z automatu, další zboží jde přidat ručně. U výdejky se jen pro informaci ukazuje,
+kolik kusů v automatu chybí. Data jsou v souboru `sklad.json` ve složce nastavení doplňku
+(`addon_configs`), jsou součástí zálohy doplňku a jdou stáhnout jako CSV.
+
+Senzor **Sklad** (zařízení GPE Vending) ukazuje celkový počet kusů, v atributu `polozky` je rozpis po zboží.
+
 ## Příklad upozornění
 
 ```yaml

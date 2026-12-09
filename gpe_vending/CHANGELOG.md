@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+- Nová stránka „Sklad automatu“ v postranním panelu: ruční příjemky, výdejky a inventury zboží mimo automat
+  (jen zboží a počet kusů), historie dokladů se stornem a opravou, export do CSV.
+- Nový senzor „Sklad“ (celkem kusů, rozpis po zboží v atributech).
+
 ## 0.2.2
 - Ikona a logo doplňku.
 
