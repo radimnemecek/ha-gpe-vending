@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.6.2
+- Hezčí zaškrtávátka u doplnění automatu; vybraný řádek je podbarvený.
+
 ## 0.6.1
 - Neplátce DPH (vypnutá volba „plátce DPH“): hodnota skladu, hodnota zboží v automatu, průměrná nákupní cena
   i marže se počítají z nákupních cen s DPH.
