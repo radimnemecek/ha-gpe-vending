@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.0
+- Sjednocený vzhled celé stránky skladu: každá karta má hlavičku s názvem, hledání a filtry jsou uvnitř karty se seznamem,
+  všechna pole a tlačítka mají stejnou výšku a zaoblení, stavy (stornováno, nepárováno, zapsáno dokladem, koupit)
+  se ukazují stejným štítkem.
+- Pohyby mají všude stejné barvy: přírůstek zeleně, úbytek oranžově, záporný stav skladu červeně.
+- Nadpis „Sklad“ nad záložkami je pryč (název už je v hlavičce Home Assistantu).
+
 ## 0.6.3
 - Sekce „Doplnění automatu“ jde sbalit kliknutím na hlavičku.
 - Hledání v doplněních automatu podle zboží, čísla dávky nebo data.

@@ -5,116 +5,136 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Sklad</title>
 <style>
+  /* Jeden systém pro celou stránku: karta s hlavičkou, řádky seznamu, pole, tlačítka, štítky. */
   :root {
     --bg: #f4f5f7; --card: #fff; --text: #1c1e21; --muted: #6b7280; --line: #e3e5e8;
     --accent: #e8590c; --accent-text: #fff; --ok: #2f7d4f; --warn: #b45309; --bad: #b42318; --field: #fff;
+    --r-card: 14px; --r: 10px; --pad: 16px; --h: 40px;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #111315; --card: #1c1f22; --text: #e6e8ea; --muted: #9aa1a9; --line: #2c3035; --ok: #5cc08a; --warn: #f0a04b; --bad: #f47b6f; --field: #14171a; }
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  [hidden] { display: none !important; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   main { max-width: 760px; margin: 0 auto; padding: 12px 12px 96px; }
-  h1 { font-size: 20px; margin: 8px 4px 12px; }
-  nav { display: flex; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; margin-bottom: 12px; }
-  nav button, .seg button { flex: 1; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; padding: 10px 6px; border-radius: 9px; cursor: pointer; }
+
+  /* Záložky a přepínač typu dokladu */
+  nav, .seg { display: flex; gap: 4px; border-radius: var(--r-card); padding: 4px; margin-bottom: 12px; }
+  nav { background: var(--card); border: 1px solid var(--line); }
+  .seg { background: var(--bg); }
+  nav button, .seg button { flex: 1; height: var(--h); border: 0; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 600; padding: 0 4px; border-radius: var(--r); cursor: pointer; white-space: nowrap; }
   nav button.on, .seg button.on { background: var(--accent); color: var(--accent-text); }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; margin-bottom: 12px; overflow: hidden; }
-  .pad { padding: 12px; }
-  .row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--line); }
-  .row:first-child { border-top: 0; }
-  .card.row { border: 1px solid var(--line); }
-  button:focus { outline: none; }
-  button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Karta: hlavička (název + popis + akce), nástroje (hledání, filtry), obsah */
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); margin-bottom: 12px; overflow: hidden; }
+  .head { display: flex; align-items: center; gap: 12px; padding: 14px var(--pad); }
+  .title { font-size: 15px; font-weight: 700; }
+  .tools { padding: 0 var(--pad) 14px; }
+  .pad { padding: var(--pad); }
+  .head + .pad { padding-top: 0; }
+  .list { border-top: 1px solid var(--line); }
+  .row { display: flex; align-items: center; gap: 12px; padding: 12px var(--pad); border-top: 1px solid var(--line); }
+  .list > :first-child, .list > :first-child > .row:first-child, .card > .row:first-child { border-top: 0; }
+  .row.top { align-items: flex-start; }
+  .item { border-top: 1px solid var(--line); }
+  .item > .row { border-top: 0; }
+  label.row { margin: 0; font-size: inherit; color: inherit; cursor: pointer; }
   .grow { flex: 1; min-width: 0; }
+  .right { flex: 0 0 auto; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; text-align: right; }
+  .link { cursor: pointer; }
+
+  /* Text */
   .name { font-weight: 600; overflow-wrap: anywhere; }
-  .sub { color: var(--muted); font-size: 13px; }
-  .num { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 18px; white-space: nowrap; }
+  .sub { color: var(--muted); font-size: 13px; line-height: 1.45; }
+  .name + .sub { margin-top: 2px; }
+  .hint { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+  .num { font-variant-numeric: tabular-nums; font-weight: 700; font-size: 17px; line-height: 1.3; white-space: nowrap; }
   .num small { font-weight: 500; font-size: 13px; color: var(--muted); }
-  .neg { color: var(--bad); } .zero { color: var(--muted); } .plus { color: var(--ok); }
-  input, textarea { font: inherit; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 9px 10px; width: 100%; }
-  input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
-  input.qty { width: 84px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
-  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 4px 2px; }
-  .seg { display: flex; gap: 4px; background: var(--bg); border-radius: 10px; padding: 4px; margin-bottom: 12px; }
-  .cols { display: flex; gap: 10px; } .cols > * { flex: 1; }
-  .btn { border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-weight: 600; padding: 9px 14px; border-radius: 9px; cursor: pointer; }
-  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
-  .btn.danger { color: var(--bad); }
-  .btn:disabled { opacity: .5; }
-  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
-  .bar > div { max-width: 736px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
-  .doc { border-left: 4px solid var(--c); }
-  .doc .typ { color: var(--c); font-weight: 700; }
-  .doc .cislo { color: var(--muted); font-size: 13px; font-weight: 500; margin-left: 8px; font-variant-numeric: tabular-nums; }
-  .right { text-align: right; }
-  label.row { display: flex; margin: 0; font-size: inherit; color: inherit; }
-  input.check { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 20px; height: 20px; margin: 2px 2px 0 0; padding: 0; border: 2px solid var(--muted); border-radius: 5px; background: transparent; cursor: pointer; position: relative; transition: background .12s, border-color .12s; }
-  input.check:checked { background: var(--accent); border-color: var(--accent); }
-  input.check:checked::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid var(--accent-text); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
-  input.check:focus { outline: none; }
-  input.check:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  label.row:has(input.check:checked) { background: color-mix(in srgb, var(--accent) 9%, transparent); }
-  #doplneni-card .switch-row { margin: 0; }
-  #doplneni-list { max-height: 44vh; overflow-y: auto; }
-  #doplneni-card .num { font-size: 16px; line-height: 1.25; }
-  #doplneni-list .row { align-items: flex-start; gap: 12px; padding: 12px; }
-  #doplneni-list .sub { margin-top: 2px; line-height: 1.45; }
-  #doplneni-list .right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: 0 0 auto; }
-  #doplneni-list .stav { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-  .chevron { flex: 0 0 auto; color: var(--muted); transition: transform .15s; }
-  .sbaleno .chevron { transform: rotate(-90deg); }
-  .btn.small { font-size: 13px; padding: 5px 12px; border-radius: 8px; }
-  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 2px 7px; }
-  .t-prijem { --c: var(--ok); } .t-vydej { --c: var(--warn); } .t-inventura { --c: var(--muted); }
-  .doc.storno { --c: var(--line); }
-  .doc.storno .typ, .doc.storno .num { color: var(--muted); font-weight: 600; }
-  .items { padding: 0 12px 12px; font-size: 14px; }
-  .items table { width: 100%; border-collapse: collapse; }
-  .items td { padding: 4px 0; border-top: 1px solid var(--line); }
-  .items td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .actions { display: flex; gap: 8px; margin-top: 10px; }
-  .msg { padding: 10px 12px; border-radius: 9px; margin-bottom: 12px; font-weight: 600; }
-  .msg.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
-  .msg.err { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
-  .empty { padding: 24px 12px; text-align: center; color: var(--muted); }
-  .hint { color: var(--muted); font-size: 13px; margin: -4px 2px 12px; }
-  .extra { flex: 0 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; padding-top: 2px; }
-  .extra > :first-child { grid-column: 1 / -1; }
-  @media (min-width: 640px) { .extra { grid-template-columns: 0.8fr repeat(4, 1fr); } .extra > :first-child { grid-column: auto; } }
-  .extra label { margin: 0 0 3px 2px; font-size: 12px; }
-  .extra input { padding: 7px 9px; font-size: 15px; text-align: right; font-variant-numeric: tabular-nums; }
-  .extra input:disabled { opacity: .55; }
-  .extra select { font: inherit; font-size: 15px; color: var(--text); background: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 7px 30px 7px 9px; width: 100%;
-    appearance: none; -webkit-appearance: none; background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-  .tot td { font-weight: 700; }
-  select.sel { font: inherit; color: var(--text); background-color: var(--field); border: 1px solid var(--line); border-radius: 9px; padding: 9px 30px 9px 10px; width: 100%;
-    appearance: none; -webkit-appearance: none; background-repeat: no-repeat; background-position: right 10px center; background-size: 12px;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
-  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 10px; }
+  .big { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .plus { color: var(--ok); } .minus { color: var(--warn); } .neg { color: var(--bad); } .zero { color: var(--muted); }
+  .row.off .name, .row.off .num { color: var(--muted); }
+  .empty { padding: 28px var(--pad); text-align: center; color: var(--muted); }
+
+  /* Štítek stavu – stejný všude (stornováno, nepárováno, zapsáno dokladem) */
+  .tag { display: inline-block; font-size: 12px; font-weight: 600; line-height: 1.5; color: var(--muted); background: color-mix(in srgb, var(--muted) 14%, transparent); border-radius: 99px; padding: 1px 9px; white-space: nowrap; }
+  .tag.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 14%, transparent); }
+
+  /* Pole */
+  label { display: block; font-size: 13px; color: var(--muted); margin: 0 0 5px 2px; }
+  input, select.sel, .extra select { font: inherit; font-size: 16px; color: var(--text); background-color: var(--field); border: 1px solid var(--line); border-radius: var(--r); height: var(--h); padding: 0 12px; width: 100%; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+  input:disabled { opacity: .55; }
+  select.sel, .extra select { appearance: none; -webkit-appearance: none; padding-right: 32px; background-repeat: no-repeat; background-position: right 12px center; background-size: 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+  input.qty { width: 88px; flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .cols { display: flex; gap: 10px; align-items: flex-end; } .cols > * { flex: 1; min-width: 0; }
+  .field { margin-bottom: 12px; }
+  .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .filters > :last-child { grid-column: 1 / -1; }
   @media (min-width: 640px) { .filters { grid-template-columns: 1fr 1fr 1.4fr; } .filters > :last-child { grid-column: auto; } }
-  .link { cursor: pointer; }
-  .vals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  @media (max-width: 480px) { .vals { grid-template-columns: 1fr 1fr; } .vals .big { font-size: 19px; } }
-  .calc { color: var(--text); font-weight: 600; }
-  .row.off .name, .row.off .calc { color: var(--muted); }
-  .big { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
-  nav button { font-size: 14px; padding: 10px 2px; white-space: nowrap; }
-  .switch-row { margin: 0 0 12px; font-size: 16px; color: var(--text); cursor: pointer; }
+  .extra { flex: 0 0 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding-top: 2px; }
+  .extra > :first-child { grid-column: 1 / -1; }
+  @media (min-width: 640px) { .extra { grid-template-columns: 0.8fr repeat(4, 1fr); } .extra > :first-child { grid-column: auto; } }
+  .extra input { text-align: right; font-variant-numeric: tabular-nums; }
+
+  /* Zaškrtávátko a přepínač */
+  input.check { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 20px; height: 20px; margin: 1px 0 0; padding: 0; border: 2px solid var(--muted); border-radius: 6px; background: transparent; cursor: pointer; position: relative; transition: background .12s, border-color .12s; }
+  input.check:checked { background: var(--accent); border-color: var(--accent); }
+  input.check:checked::after { content: ''; position: absolute; left: 5px; top: 1px; width: 5px; height: 10px; border: solid var(--accent-text); border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+  label.row:has(input.check:checked) { background: color-mix(in srgb, var(--accent) 9%, transparent); }
   input.switch { appearance: none; -webkit-appearance: none; flex: 0 0 auto; width: 46px; height: 26px; padding: 0; border: 0; border-radius: 99px; background: var(--line); position: relative; cursor: pointer; transition: background .15s; }
   input.switch::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); transition: transform .15s; }
   input.switch:checked { background: var(--accent); }
   input.switch:checked::after { transform: translateX(20px); }
-  input.switch:focus { outline: none; }
-  input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  [hidden] { display: none !important; }
+  input.check:focus, input.switch:focus, button:focus { outline: none; }
+  input.check:focus-visible, input.switch:focus-visible, button:focus-visible, a.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* Tlačítka: běžné, hlavní, malé, textové */
+  .btn { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; height: var(--h); border: 1px solid var(--line); background: var(--card); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 0 16px; border-radius: var(--r); cursor: pointer; text-decoration: none; white-space: nowrap; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+  .btn.danger { color: var(--bad); }
+  .btn.small { height: 32px; font-size: 13px; padding: 0 12px; }
+  .btn.wide { flex: 1; }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .textbtn { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: var(--accent); cursor: pointer; }
+  .actions { display: flex; gap: 10px; }
+  .center { text-align: center; margin: 0 0 12px; }
+
+  /* Hlášky */
+  .msg { padding: 12px var(--pad); border-radius: var(--r); margin-bottom: 12px; font-weight: 600; font-size: 14px; }
+  .msg.ok { background: color-mix(in srgb, var(--ok) 15%, transparent); color: var(--ok); }
+  .msg.err { background: color-mix(in srgb, var(--bad) 15%, transparent); color: var(--bad); }
+
+  /* Hodnoty skladu */
+  .vals { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 480px) { .vals { grid-template-columns: 1fr 1fr; } .vals .big { font-size: 19px; } }
+
+  /* Doklady: barva typu v proužku a názvu */
+  .doc { border-left: 4px solid var(--c); padding-left: calc(var(--pad) - 4px); cursor: pointer; }
+  .doc .typ { color: var(--c); font-weight: 700; }
+  .doc .cislo { color: var(--muted); font-size: 13px; font-weight: 500; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .t-prijem { --c: var(--ok); } .t-vydej { --c: var(--warn); } .t-inventura { --c: var(--muted); }
+  .doc.storno { --c: var(--line); }
+  .doc.storno .typ, .doc.storno .num { color: var(--muted); font-weight: 600; }
+  .items { padding: 0 var(--pad) 14px; font-size: 14px; }
+  .items table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
+  .items td { padding: 6px 0; border-top: 1px solid var(--line); }
+  .items td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .tot td { font-weight: 700; }
+
+  /* Doplnění automatu */
+  #doplneni-list { max-height: 44vh; overflow-y: auto; }
+  .chevron { flex: 0 0 auto; color: var(--muted); transition: transform .15s; }
+  .sbaleno .chevron { transform: rotate(-90deg); }
+  .foot { border-top: 1px solid var(--line); padding: 14px var(--pad); }
+
+  /* Spodní lišta formuláře */
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
+  .bar > div { max-width: 736px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
 </style>
 </head>
 <body>
 <main>
-  <h1>Sklad</h1>
   <nav>
     <button data-tab="sklad" class="on">Sklad</button>
     <button data-tab="novy">Nový doklad</button>
@@ -124,46 +144,48 @@
   <div id="msg" class="msg" hidden></div>
 
   <section id="tab-sklad">
-    <div class="card row">
-      <div class="grow sub" id="sync-info">Zboží z automatu</div>
-      <button class="btn" id="sync">Načíst teď</button>
-    </div>
-    <div class="card pad">
+    <div class="card">
+      <div class="head"><div class="grow"><div class="title">Hodnota zboží</div><div class="sub" id="sync-info">Zboží z automatu</div></div><button class="btn small" id="sync">Načíst teď</button></div>
+      <div class="pad">
       <div class="vals">
         <div><div class="sub">Hodnota skladu</div><div class="big" id="hodnota">–</div></div>
         <div><div class="sub">Zboží v automatu</div><div class="big" id="hodnota-automat">–</div></div>
         <div><div class="sub">Celkem</div><div class="big" id="hodnota-celkem">–</div></div>
       </div>
-      <div class="sub" id="hodnota-info" style="margin-top:8px"></div>
+      <div class="sub" id="hodnota-info" style="margin-top:10px"></div>
+      </div>
     </div>
-    <div class="card pad"><input id="hledat-sklad" type="search" placeholder="Hledat zboží"></div>
-    <div class="card" id="sklad-list"></div>
-    <div class="card pad">
-      <label for="nove-zbozi">Přidat zboží, které v automatu není</label>
-      <div class="cols"><input id="nove-zbozi" maxlength="80" placeholder="Název zboží"><button class="btn" id="pridat-zbozi" style="flex:0 0 auto">Přidat</button></div>
+    <div class="card">
+      <div class="head"><div class="title">Zboží ve skladu</div></div>
+      <div class="tools"><input id="hledat-sklad" type="search" placeholder="Hledat zboží"></div>
+      <div class="list" id="sklad-list"></div>
+    </div>
+    <div class="card">
+      <div class="head"><div class="grow"><div class="title">Přidat zboží</div><div class="sub">Pro zboží, které v automatu není.</div></div></div>
+      <div class="pad"><div class="cols"><input id="nove-zbozi" maxlength="80" placeholder="Název zboží" aria-label="Název zboží"><button class="btn" id="pridat-zbozi" style="flex:0 0 auto">Přidat</button></div></div>
     </div>
   </section>
 
   <section id="tab-novy" hidden>
     <div class="card" id="doplneni-card">
-      <div class="row" id="doplneni-hlava" role="button" tabindex="0" aria-controls="doplneni-telo" style="cursor:pointer">
-        <div class="grow"><div class="name">Doplnění automatu</div><div class="sub" id="doplneni-info"></div></div>
+      <div class="head" id="doplneni-hlava" role="button" tabindex="0" aria-controls="doplneni-telo" style="cursor:pointer">
+        <div class="grow"><div class="title">Doplnění automatu</div><div class="sub" id="doplneni-info"></div></div>
         <button class="btn small" id="doplneni-vse">Vybrat vše</button>
         <svg class="chevron" viewBox="0 0 12 8" width="14" height="10" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
       <div id="doplneni-telo">
-      <div class="pad" id="doplneni-hledat-wrap" style="padding-top:0"><input id="doplneni-hledat" type="search" placeholder="Hledat zboží, dávku nebo datum"></div>
-      <div id="doplneni-list"></div>
-      <div class="pad" id="doplneni-akce" style="border-top:1px solid var(--line)">
-        <div class="cols">
-          <button class="btn primary" id="doplneni-koncept">Vytvořit koncept</button>
-          <button class="btn" id="doplneni-ignor" style="flex:0 0 auto">Nepárovat</button>
-        </div>
+      <div class="tools" id="doplneni-hledat-wrap"><input id="doplneni-hledat" type="search" placeholder="Hledat zboží, dávku nebo datum"></div>
+      <div class="list" id="doplneni-list"></div>
+      <div class="foot actions" id="doplneni-akce">
+        <button class="btn primary wide" id="doplneni-koncept">Vytvořit koncept</button>
+        <button class="btn" id="doplneni-ignor">Nepárovat</button>
       </div>
-      <label class="row switch-row" for="doplneni-hotova"><span class="grow">Zobrazit i vyřízená doplnění</span><input type="checkbox" role="switch" class="switch" id="doplneni-hotova"></label>
+      <label class="row" for="doplneni-hotova"><span class="grow">Zobrazit i vyřízená doplnění</span><input type="checkbox" role="switch" class="switch" id="doplneni-hotova"></label>
       </div>
     </div>
-    <div class="card pad">
+    <div class="card">
+      <div class="head"><div class="title">Doklad</div></div>
+      <div class="pad">
       <div id="koncept" class="msg ok" hidden></div>
       <div id="oprava" class="msg ok" hidden></div>
       <div class="seg" id="typ">
@@ -172,11 +194,11 @@
         <button data-typ="inventura">Inventura</button>
       </div>
       <p class="hint" id="typ-hint"></p>
-      <div id="dodavatel-wrap" style="margin-bottom:10px">
+      <div id="dodavatel-wrap" class="field">
         <label for="dodavatel">Dodavatel (nepovinný)</label>
         <input id="dodavatel" maxlength="100" list="dodavatele" autocomplete="off"><datalist id="dodavatele"></datalist>
       </div>
-      <div id="duvod-wrap" style="margin-bottom:10px">
+      <div id="duvod-wrap" class="field">
         <label for="duvod">Důvod výdeje</label>
         <select id="duvod" class="sel"></select>
       </div>
@@ -184,9 +206,13 @@
         <div><label for="datum">Datum</label><input id="datum" type="date"></div>
         <div><label for="poznamka">Poznámka (nepovinná)</label><input id="poznamka" maxlength="200"></div>
       </div>
+      </div>
     </div>
-    <div class="card pad"><input id="hledat-novy" type="search" placeholder="Hledat zboží"></div>
-    <div class="card" id="novy-list"></div>
+    <div class="card">
+      <div class="head"><div class="title">Položky dokladu</div></div>
+      <div class="tools"><input id="hledat-novy" type="search" placeholder="Hledat zboží"></div>
+      <div class="list" id="novy-list"></div>
+    </div>
     <div class="bar"><div>
       <div class="grow sub" id="souhrn"></div>
       <button class="btn" id="zrusit">Vymazat</button>
@@ -195,26 +221,32 @@
   </section>
 
   <section id="tab-nakup" hidden>
-    <div class="card pad">
-      <div class="cols" style="align-items:flex-end">
-        <div><label for="cil-dni">Chci mít zásobu na (dní)</label><input id="cil-dni" type="number" inputmode="numeric" min="1" max="180" step="1"></div>
-        <button class="btn" id="cil-ulozit" style="flex:0 0 auto">Přepočítat</button>
+    <div class="card">
+      <div class="head"><div class="title">Nákupní seznam</div></div>
+      <div class="pad">
+        <div class="cols">
+          <div><label for="cil-dni">Chci mít zásobu na (dní)</label><input id="cil-dni" type="number" inputmode="numeric" min="1" max="180" step="1"></div>
+          <button class="btn" id="cil-ulozit" style="flex:0 0 auto">Přepočítat</button>
+        </div>
+        <div class="sub" id="nakup-info" style="margin-top:10px"></div>
       </div>
-      <p class="hint" id="nakup-info" style="margin:10px 2px 0"></p>
+      <div class="list" id="nakup-list"></div>
+      <label class="row" for="nakup-vse"><span class="grow">Zobrazit i zboží, které není třeba kupovat</span><input type="checkbox" role="switch" class="switch" id="nakup-vse"></label>
     </div>
-    <div class="card" id="nakup-list"></div>
-    <p style="text-align:center;margin:0 0 12px"><button class="btn" id="nakup-reset" hidden>Zrušit vlastní počty a řídit se výpočtem</button></p>
-    <label class="card row switch-row" for="nakup-vse"><span class="grow">Zobrazit i zboží, které není třeba kupovat</span><input type="checkbox" role="switch" class="switch" id="nakup-vse"></label>
+    <p class="center"><button class="btn" id="nakup-reset" hidden>Zrušit vlastní počty a řídit se výpočtem</button></p>
   </section>
 
   <section id="tab-doklady" hidden>
-    <div class="card pad filters">
+    <div class="card">
+      <div class="head"><div class="title">Doklady</div></div>
+      <div class="tools filters">
       <div><label for="f-typ">Typ dokladu</label><select id="f-typ" class="sel"><option value="">Všechny</option><option value="prijem">Příjemky</option><option value="vydej">Výdejky</option><option value="inventura">Inventury</option></select></div>
       <div><label for="f-mesic">Měsíc</label><select id="f-mesic" class="sel"></select></div>
       <div><label for="f-zbozi">Zboží</label><input id="f-zbozi" type="search" placeholder="Všechno zboží"></div>
     </div>
-    <div class="card" id="doklady-list"></div>
-    <p style="text-align:center"><a class="btn" href="export.csv" style="text-decoration:none;display:inline-block">Stáhnout všechny doklady (CSV pro Excel)</a></p>
+      <div class="list" id="doklady-list"></div>
+    </div>
+    <p class="center"><a class="btn" href="export.csv">Stáhnout všechny doklady (CSV pro Excel)</a></p>
   </section>
 </main>
 <script>
@@ -323,7 +355,7 @@ function renderSklad() {
     }
     const row = el('div', { className: 'row link', title: 'Zobrazit pohyby tohoto zboží' },
       el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), ...lines.map((t) => el('div', { className: 'sub', textContent: t }))),
-      el('div', { className: 'num ' + (z.sklad < 0 ? 'neg' : z.sklad === 0 ? 'zero' : ''), innerHTML: `${z.sklad} <small>ks</small>` }));
+      el('div', { className: 'right' }, el('div', { className: 'num ' + (z.sklad < 0 ? 'neg' : z.sklad === 0 ? 'zero' : ''), innerHTML: `${z.sklad} <small>ks</small>` })));
     row.addEventListener('click', () => { $('#f-typ').value = ''; $('#f-mesic').value = ''; $('#f-zbozi').value = z.nazev; renderDoklady(); showTab('doklady'); window.scrollTo(0, 0); });
     list.append(row);
   }
@@ -347,9 +379,11 @@ function renderNakup() {
       try { await api('api/nakup', { nazev: z.nazev, ks: inp.value === '' ? null : Number(inp.value) }); data = await api('api/stav'); renderNakup(); }
       catch (e) { flash(e.message, false); }
     });
-    const calc = `Výpočet systému: ${z.doporuceno > 0 ? z.doporuceno + ' ks' : 'není třeba'}` + (z.vlastni != null ? (z.vlastni > 0 ? ` · koupím ${z.vlastni} ks` : ' · nekupuji') : '');
+    const calc = `Výpočet systému: ${z.doporuceno > 0 ? z.doporuceno + ' ks' : 'není třeba'}`;
+    parts.push(calc);
+    const tag = z.vlastni != null ? el('span', { className: 'tag' + (z.vlastni > 0 ? ' ok' : ''), textContent: z.vlastni > 0 ? `Koupím ${z.vlastni} ks` : 'Nekupuji' }) : z.doporuceno > 0 ? el('span', { className: 'tag ok', textContent: `Koupit ${z.doporuceno} ks` }) : null;
     list.append(el('div', { className: 'row' + (z.koupit > 0 ? '' : ' off') },
-      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: parts.join(' · ') }), el('div', { className: 'sub calc', textContent: calc })),
+      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: parts.join(' · ') }), ...(tag ? [el('div', { style: 'margin-top:6px' }, tag)] : [])),
       inp));
   }
   $('#nakup-reset').hidden = !data.zbozi.some((z) => z.vlastni != null);
@@ -385,35 +419,35 @@ function renderDoplneni() {
     const plus = r.polozky.reduce((a, p) => a + p.doplneno, 0), minus = r.polozky.reduce((a, p) => a + p.odebrano, 0);
     const text = r.polozky.map((p) => `${p.nazev} ${[p.doplneno ? '+' + p.doplneno : '', p.odebrano ? '−' + p.odebrano : ''].filter(Boolean).join(' ') || '0'}`).join(', ');
     const right = el('div', { className: 'right' });
-    if (plus) right.append(el('div', { className: 'num plus', innerHTML: `+${plus} <small>ks</small>` }));
-    if (minus) right.append(el('div', { className: 'num neg', innerHTML: `−${minus} <small>ks</small>` }));
+    const nums = el('div');
+    if (plus) nums.append(el('div', { className: 'num plus', innerHTML: `+${plus} <small>ks</small>` }));
+    if (minus) nums.append(el('div', { className: 'num minus', innerHTML: `−${minus} <small>ks</small>` }));
+    right.append(nums);
     const head = el('div', { className: 'name', textContent: `${fmtCas(r.cas)} · dávka ${r.davka}` });
     const info = el('div', { className: 'grow' }, head, el('div', { className: 'sub', textContent: text }));
     let row;
     if (r.otevrene) {
       const cb = el('input', { type: 'checkbox', className: 'check', checked: vybrana.has(r.id) });
       cb.addEventListener('change', () => { if (cb.checked) vybrana.add(r.id); else vybrana.delete(r.id); renderDoplneni(); });
-      row = el('label', { className: 'row', style: 'cursor:pointer;align-items:flex-start' }, cb, info, right);
+      row = el('label', { className: 'row top' }, cb, info, right);
     } else {
-      const stav = el('div', { className: 'stav' }, el('span', { className: 'badge', textContent: r.ignor ? 'Nepárováno' : `Zapsáno · ${r.doklady.join(', ')}` }));
+      right.append(el('span', { className: 'tag' + (r.ignor ? '' : ' ok'), textContent: r.ignor ? 'Nepárováno' : `Zapsáno ${r.doklady.join(', ')}` }));
       if (r.ignor) {
-        const back = el('button', { className: 'btn small', textContent: 'Vrátit k párování' });
+        const back = el('button', { className: 'textbtn', textContent: 'Vrátit k párování' });
         back.addEventListener('click', async () => { try { await api('api/doplneni', { ids: [r.id], ignor: false }); await load(); } catch (e) { flash(e.message, false); } });
-        stav.append(back);
+        info.append(el('div', { style: 'margin-top:6px' }, back));
       }
-      info.append(stav);
-      row = el('div', { className: 'row off', style: 'align-items:flex-start' }, info, right);
+      row = el('div', { className: 'row top off' }, info, right);
     }
     list.append(row);
   }
-  if (list.firstChild) list.firstChild.style.borderTop = '1px solid var(--line)';
 }
 
 function renderNovy() {
   renderDoplneni();
   $('#koncept').hidden = !koncept;
   if (koncept) {
-    const zrusit = el('button', { className: 'btn', textContent: 'Zrušit koncept', style: 'margin-top:8px;display:block' });
+    const zrusit = el('button', { className: 'btn small', textContent: 'Zrušit koncept', style: 'margin-top:10px;display:flex' });
     zrusit.addEventListener('click', resetForm);
     $('#koncept').replaceChildren(`Koncept ${koncept.vratka ? 'příjemky (zboží vyndané z automatu)' : typ === 'prijem' ? 'příjemky' : 'výdejky'} z ${koncept.pocet} doplnění automatu. Počty uprav podle skutečnosti a ulož – teprve tím se doplnění označí jako vyřízená.`
       + (koncept.vraceno ? ' Po uložení nabídnu ještě příjemku na zboží, které jsi z automatu vyndal.' : ''), zrusit);
@@ -510,13 +544,13 @@ function renderDoklady() {
     // Při filtru na zboží se vpravo ukazuje jen pohyb toho zboží.
     const total = d.polozky.filter((p) => !fz || match(p.nazev, fz)).reduce((a, p) => a + p.ks, 0);
     const sign = d.typ === 'vydej' ? '−' : d.typ === 'prijem' ? '+' : total > 0 ? '+' : total < 0 ? '−' : '';
-    const head = el('div', { className: `row doc t-${d.typ}` + (d.storno ? ' storno' : ''), style: 'cursor:pointer' },
+    const head = el('div', { className: `row doc t-${d.typ}` + (d.storno ? ' storno' : '') },
       el('div', { className: 'grow' },
         el('div', {}, el('span', { className: 'typ', textContent: LABEL[d.typ] + (d.typ === 'vydej' && d.duvod && d.duvod !== 'automat' ? ` · ${(data.duvody || {})[d.duvod] || d.duvod}` : '') }), el('span', { className: 'cislo', textContent: d.id })),
         el('div', { className: 'sub', textContent: [fmtDate(d.datum), d.dodavatel, d.poznamka, d.nahrazen && `nahrazen dokladem ${d.nahrazen}`].filter(Boolean).join(' · ') })),
       el('div', { className: 'right' },
-        el('div', { className: 'num', innerHTML: `${sign}${Math.abs(total)} <small>ks</small>` }),
-        ...(d.storno ? [el('span', { className: 'badge', textContent: d.nahrazen ? 'Nahrazeno' : 'Stornováno' })] : [])));
+        el('div', { className: 'num' + (d.storno ? '' : sign === '+' ? ' plus' : sign === '−' ? ' minus' : ''), innerHTML: `${sign}${Math.abs(total)} <small>ks</small>` }),
+        ...(d.storno ? [el('span', { className: 'tag', textContent: d.nahrazen ? 'Nahrazeno' : 'Stornováno' })] : [])));
     const body = el('div', { className: 'items', hidden: true });
     const tb = el('table');
     for (const p of d.polozky) {
@@ -535,14 +569,13 @@ function renderDoklady() {
     body.append(tb);
     if (!d.storno) {
       const act = el('div', { className: 'actions' });
-      if (d.typ !== 'inventura') act.append(el('button', { className: 'btn', textContent: 'Opravit', onclick: () => editDoc(d) }));
-      act.append(el('button', { className: 'btn danger', textContent: 'Stornovat', onclick: () => stornoDoc(d) }));
+      if (d.typ !== 'inventura') act.append(el('button', { className: 'btn small', textContent: 'Opravit', onclick: () => editDoc(d) }));
+      act.append(el('button', { className: 'btn small danger', textContent: 'Stornovat', onclick: () => stornoDoc(d) }));
       body.append(act);
     }
     head.addEventListener('click', () => (body.hidden = !body.hidden));
-    list.append(el('div', { style: 'border-top:1px solid var(--line)' }, head, body));
+    list.append(el('div', { className: 'item' }, head, body));
   }
-  list.firstChild.style.borderTop = '0';
 }
 function editDoc(d) {
   typ = d.typ; nahrazuje = d.id; qty = Object.fromEntries(d.polozky.map((p) => [p.nazev, String(p.ks)]));
