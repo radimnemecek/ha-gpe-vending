@@ -57,7 +57,14 @@
   label.row:has(input.check:checked) { background: color-mix(in srgb, var(--accent) 9%, transparent); }
   #doplneni-card .switch-row { margin: 0; }
   #doplneni-list { max-height: 44vh; overflow-y: auto; }
-  #doplneni-card .num { font-size: 16px; }
+  #doplneni-card .num { font-size: 16px; line-height: 1.25; }
+  #doplneni-list .row { align-items: flex-start; gap: 12px; padding: 12px; }
+  #doplneni-list .sub { margin-top: 2px; line-height: 1.45; }
+  #doplneni-list .right { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: 0 0 auto; }
+  #doplneni-list .stav { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+  .chevron { flex: 0 0 auto; color: var(--muted); transition: transform .15s; }
+  .sbaleno .chevron { transform: rotate(-90deg); }
+  .btn.small { font-size: 13px; padding: 5px 12px; border-radius: 8px; }
   .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 2px 7px; }
   .t-prijem { --c: var(--ok); } .t-vydej { --c: var(--warn); } .t-inventura { --c: var(--muted); }
   .doc.storno { --c: var(--line); }
@@ -139,10 +146,13 @@
 
   <section id="tab-novy" hidden>
     <div class="card" id="doplneni-card">
-      <div class="row">
+      <div class="row" id="doplneni-hlava" role="button" tabindex="0" aria-controls="doplneni-telo" style="cursor:pointer">
         <div class="grow"><div class="name">Doplnění automatu</div><div class="sub" id="doplneni-info"></div></div>
-        <button class="btn" id="doplneni-vse">Vybrat vše</button>
+        <button class="btn small" id="doplneni-vse">Vybrat vše</button>
+        <svg class="chevron" viewBox="0 0 12 8" width="14" height="10" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </div>
+      <div id="doplneni-telo">
+      <div class="pad" id="doplneni-hledat-wrap" style="padding-top:0"><input id="doplneni-hledat" type="search" placeholder="Hledat zboží, dávku nebo datum"></div>
       <div id="doplneni-list"></div>
       <div class="pad" id="doplneni-akce" style="border-top:1px solid var(--line)">
         <div class="cols">
@@ -151,6 +161,7 @@
         </div>
       </div>
       <label class="row switch-row" for="doplneni-hotova"><span class="grow">Zobrazit i vyřízená doplnění</span><input type="checkbox" role="switch" class="switch" id="doplneni-hotova"></label>
+      </div>
     </div>
     <div class="card pad">
       <div id="koncept" class="msg ok" hidden></div>
@@ -350,14 +361,27 @@ function renderDoplneni() {
   const open = all.filter((r) => r.otevrene);
   for (const id of [...vybrana]) if (!open.some((r) => r.id === id)) vybrana.delete(id);
   const showDone = $('#doplneni-hotova').checked;
+  // Hledání: název zboží, číslo dávky nebo datum (např. „kofola“, „163“, „9. 12.“).
+  const hq = $('#doplneni-hledat').value.trim();
+  const hit = (r) => !hq || match(`${fmtCas(r.cas)} dávka ${r.davka} ${r.polozky.map((p) => p.nazev).join(' ')}`, hq);
+  const shown = all.filter((r) => (r.otevrene || showDone) && hit(r));
+  const shownOpen = shown.filter((r) => r.otevrene);
+  $('#doplneni-hledat-wrap').hidden = all.length < 4;
   $('#doplneni-info').textContent = open.length ? `Nespárovaných: ${open.length}. Zaškrtni ta, která chceš zapsat jedním dokladem.` : all.length ? 'Všechna doplnění jsou vyřízená.' : 'Zatím žádná. Načtou se z portálu při dalším stažení dat.';
-  $('#doplneni-vse').hidden = open.length < 2;
-  $('#doplneni-vse').textContent = open.length && open.every((r) => vybrana.has(r.id)) ? 'Zrušit výběr' : 'Vybrat vše';
+  $('#doplneni-vse').hidden = shownOpen.length < 2;
+  $('#doplneni-vse').textContent = shownOpen.length && shownOpen.every((r) => vybrana.has(r.id)) ? 'Zrušit výběr' : hq ? 'Vybrat nalezená' : 'Vybrat vše';
   $('#doplneni-akce').hidden = !open.length;
   $('#doplneni-koncept').disabled = $('#doplneni-ignor').disabled = !vybrana.size;
   $('#doplneni-koncept').textContent = vybrana.size > 1 ? `Vytvořit koncept z ${vybrana.size} doplnění` : 'Vytvořit koncept';
+  // Sekce jde sbalit kliknutím na hlavičku; volba se pamatuje v prohlížeči.
+  const sbaleno = localStorage.getItem('doplneni-sbaleno') === '1';
+  $('#doplneni-card').classList.toggle('sbaleno', sbaleno);
+  $('#doplneni-telo').hidden = sbaleno;
+  $('#doplneni-hlava').setAttribute('aria-expanded', String(!sbaleno));
+  if (sbaleno) { $('#doplneni-vse').hidden = true; $('#doplneni-info').textContent = open.length ? `Nespárovaných: ${open.length}` : all.length ? 'Všechna doplnění jsou vyřízená.' : 'Zatím žádná.'; }
   const list = $('#doplneni-list'); list.replaceChildren();
-  for (const r of all.filter((r) => r.otevrene || showDone)) {
+  if (!shown.length && hq) list.append(el('div', { className: 'empty', textContent: 'Žádné doplnění neodpovídá hledání.' }));
+  for (const r of shown) {
     const plus = r.polozky.reduce((a, p) => a + p.doplneno, 0), minus = r.polozky.reduce((a, p) => a + p.odebrano, 0);
     const text = r.polozky.map((p) => `${p.nazev} ${[p.doplneno ? '+' + p.doplneno : '', p.odebrano ? '−' + p.odebrano : ''].filter(Boolean).join(' ') || '0'}`).join(', ');
     const right = el('div', { className: 'right' });
@@ -371,12 +395,13 @@ function renderDoplneni() {
       cb.addEventListener('change', () => { if (cb.checked) vybrana.add(r.id); else vybrana.delete(r.id); renderDoplneni(); });
       row = el('label', { className: 'row', style: 'cursor:pointer;align-items:flex-start' }, cb, info, right);
     } else {
-      info.append(el('div', { className: 'sub', textContent: r.ignor ? 'Nepárovat' : `Zapsáno dokladem ${r.doklady.join(', ')}` }));
+      const stav = el('div', { className: 'stav' }, el('span', { className: 'badge', textContent: r.ignor ? 'Nepárováno' : `Zapsáno · ${r.doklady.join(', ')}` }));
       if (r.ignor) {
-        const back = el('button', { className: 'btn', textContent: 'Vrátit', style: 'flex:0 0 auto' });
+        const back = el('button', { className: 'btn small', textContent: 'Vrátit k párování' });
         back.addEventListener('click', async () => { try { await api('api/doplneni', { ids: [r.id], ignor: false }); await load(); } catch (e) { flash(e.message, false); } });
-        right.append(back);
+        stav.append(back);
       }
+      info.append(stav);
       row = el('div', { className: 'row off', style: 'align-items:flex-start' }, info, right);
     }
     list.append(row);
@@ -546,9 +571,14 @@ $('#nakup-vse').addEventListener('change', renderNakup);
 $('#nakup-reset').addEventListener('click', async () => { try { await api('api/nakup', { vse: true }); await load(); } catch (e) { flash(e.message, false); } });
 $('#duvod').addEventListener('change', renderNovy);
 $('#doplneni-hotova').addEventListener('change', renderDoplneni);
+$('#doplneni-hledat').addEventListener('input', renderDoplneni);
+const toggleDoplneni = () => { localStorage.setItem('doplneni-sbaleno', localStorage.getItem('doplneni-sbaleno') === '1' ? '0' : '1'); renderDoplneni(); };
+$('#doplneni-hlava').addEventListener('click', (e) => { if (!e.target.closest('#doplneni-vse')) toggleDoplneni(); });
+$('#doplneni-hlava').addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); toggleDoplneni(); } });
 $('#doplneni-vse').addEventListener('click', () => {
-  const open = (data.doplneni || []).filter((r) => r.otevrene);
-  if (open.every((r) => vybrana.has(r.id))) vybrana.clear(); else for (const r of open) vybrana.add(r.id);
+  const hq = $('#doplneni-hledat').value.trim();
+  const open = (data.doplneni || []).filter((r) => r.otevrene && (!hq || match(`${fmtCas(r.cas)} dávka ${r.davka} ${r.polozky.map((p) => p.nazev).join(' ')}`, hq)));
+  if (open.every((r) => vybrana.has(r.id))) for (const r of open) vybrana.delete(r.id); else for (const r of open) vybrana.add(r.id);
   renderDoplneni();
 });
 $('#doplneni-koncept').addEventListener('click', () => {

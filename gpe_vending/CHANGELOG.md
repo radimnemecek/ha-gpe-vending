@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.3
+- Sekce „Doplnění automatu“ jde sbalit kliknutím na hlavičku.
+- Hledání v doplněních automatu podle zboží, čísla dávky nebo data.
+- Úhlednější seznam doplnění: stav vyřízených jako štítek, menší tlačítko „Vrátit k párování“, víc místa mezi řádky.
+
 ## 0.6.2
 - Hezčí zaškrtávátka u doplnění automatu; vybraný řádek je podbarvený.
 
