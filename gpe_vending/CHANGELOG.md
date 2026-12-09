@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.2
+- Hodnota zboží v automatu a celková hodnota (sklad + automat) na stránce Sklad a v atributech senzoru „Sklad“.
+- Oprava chybějícího horního okraje první karty na záložkách Sklad a Nákup; bez modrého rámečku kolem aktivní záložky.
+
 ## 0.5.1
 - Záložka Nákup: přepínač místo zaškrtávacího políčka.
 

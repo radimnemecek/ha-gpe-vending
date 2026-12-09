@@ -101,13 +101,14 @@ export async function startSklad({ file, port, open = false, log = console.log, 
       };
     });
   }
+  const machineValue = (z) => round2(z.reduce((a, i) => a + (i.prumCena != null ? (i.stavAutomat ?? 0) * i.prumCena : 0), 0));
   const stockValue = (z) => round2(z.reduce((a, i) => a + (i.prumCena != null ? Math.max(i.sklad, 0) * i.prumCena : 0), 0));
 
   const summary = () => {
     const z = overview();
     const nakup = z.filter((i) => i.koupit > 0).sort((a, b) => (a.vystaciDni ?? 1e9) - (b.vystaciDni ?? 1e9));
     return {
-      kusu: z.reduce((a, i) => a + i.sklad, 0), hodnota: stockValue(z),
+      kusu: z.reduce((a, i) => a + i.sklad, 0), hodnota: stockValue(z), hodnota_automat: machineValue(z), hodnota_celkem: round2(stockValue(z) + machineValue(z)),
       polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad, prumerna_cena: i.prumCena })),
       doplnit: z.filter((i) => i.chybi > 0).sort((a, b) => b.chybi - a.chybi).map((i) => ({ nazev: i.nazev, chybi: i.chybi, sklad: i.sklad })),
       nakup_pocet: nakup.length, cil_dni: db.nastaveni.cilDni,
@@ -216,7 +217,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         const zbozi = overview();
         const st = salesStats();
         return send(200, { zbozi, doklady: [...db.doklady].reverse(), dodavatele, automatStazeno: db.automatStazeno ?? null,
-          hodnotaSkladu: stockValue(zbozi), cilDni: db.nastaveni.cilDni, zakladProdeju: st.zaklad, platceDph: vatPayer, duvody: DUVODY, stahovani: hooks.status?.() ?? { bezi: false, chyba: null } });
+          hodnotaSkladu: stockValue(zbozi), hodnotaAutomat: machineValue(zbozi), cilDni: db.nastaveni.cilDni, zakladProdeju: st.zaklad, platceDph: vatPayer, duvody: DUVODY, stahovani: hooks.status?.() ?? { bezi: false, chyba: null } });
       }
       if (req.method === 'GET' && path === '/export.csv') {
         return send(200, csv(), 'text/csv; charset=utf-8', { 'Content-Disposition': 'attachment; filename="sklad-doklady.csv"' });
