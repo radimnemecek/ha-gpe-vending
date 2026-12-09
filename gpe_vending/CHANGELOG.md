@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+- Příjemka: nepovinný dodavatel, cena za kus bez DPH a sazba DPH. Součty na dokladu a v exportu CSV.
+- Průměrná nákupní cena zboží (vážený průměr jen z řádků příjemek s vyplněnou cenou) na stránce Sklad
+  a v atributech senzoru „Sklad“.
+- Tlačítko „Načíst teď“ na stránce Sklad: ruční stažení seznamu zboží a stavu automatu bez čekání na interval.
+
 ## 0.3.0
 - Nová stránka „Sklad automatu“ v postranním panelu: ruční příjemky, výdejky a inventury zboží mimo automat
   (jen zboží a počet kusů), historie dokladů se stornem a opravou, export do CSV.

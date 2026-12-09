@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 const TYPES = { prijem: 'P', vydej: 'V', inventura: 'I' };
 const INGRESS_IP = '172.30.32.2'; // odtud chodí požadavky z Home Assistantu
 
-export async function startSklad({ file, port, open = false, log = console.log, onChange = () => {} }) {
+export async function startSklad({ file, port, open = false, log = console.log, onChange = () => {}, hooks = {} }) {
   let db = { doklady: [], zbozi: [], automat: {}, cisla: {} };
   try { db = { ...db, ...JSON.parse(await readFile(file, 'utf8')) }; } catch (e) {
     if (e.code !== 'ENOENT') throw new Error(`Soubor skladu ${file} nejde přečíst (${e.message}). Neměním ho – oprav ho nebo obnov ze zálohy.`);
@@ -30,21 +30,46 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     return s;
   }
 
+  // Průměrná nákupní cena bez DPH: vážený průměr jen z řádků příjemek, kde je cena vyplněná.
+  function avgPrices() {
+    const a = {};
+    for (const d of db.doklady) {
+      if (d.storno || d.typ !== 'prijem') continue;
+      for (const p of d.polozky) {
+        if (p.cena == null) continue;
+        const x = (a[p.nazev] ??= { ks: 0, suma: 0, posledni: null, dph: null });
+        x.ks += p.ks; x.suma += p.ks * p.cena; x.posledni = p.cena; x.dph = p.dph ?? null;
+      }
+    }
+    return a;
+  }
+  const round2 = (n) => Math.round(n * 100) / 100;
+
   function overview() {
     const s = stock();
+    const avg = avgPrices();
     const names = new Set([...Object.keys(db.automat), ...db.zbozi, ...Object.keys(s)]);
     return [...names].sort((a, b) => a.localeCompare(b, 'cs')).map((nazev) => ({
       nazev, sklad: s[nazev] ?? 0,
       vAutomatu: nazev in db.automat, chybi: db.automat[nazev]?.chybi ?? null,
+      prumCena: avg[nazev]?.ks ? round2(avg[nazev].suma / avg[nazev].ks) : null,
+      posledniCena: avg[nazev]?.posledni ?? null, posledniDph: avg[nazev]?.dph ?? null,
     }));
   }
 
   const summary = () => {
     const z = overview();
-    return { kusu: z.reduce((a, i) => a + i.sklad, 0), polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad })) };
+    return { kusu: z.reduce((a, i) => a + i.sklad, 0), polozky: z.filter((i) => i.sklad !== 0).map((i) => ({ nazev: i.nazev, ks: i.sklad, prumerna_cena: i.prumCena })) };
   };
 
   const fail = (msg) => Object.assign(new Error(msg), { user: true });
+
+  function optNumber(v, what, max) {
+    if (v == null || String(v).trim() === '') return null;
+    const n = Number(String(v).trim().replace(/\s/g, '').replace(',', '.'));
+    if (!Number.isFinite(n) || n < 0 || n > max) throw fail(`${what} není platné číslo.`);
+    return n;
+  }
 
   function createDoc(body) {
     const typ = body.typ;
@@ -65,7 +90,15 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         // Zadává se skutečný počet; do dokladu se uloží rozdíl proti vedenému stavu.
         polozky.push({ nazev, ks: n - (s[nazev] ?? 0), skutecnost: n, puvodne: s[nazev] ?? 0 });
       } else if (n > 0) {
-        polozky.push({ nazev, ks: n });
+        const line = { nazev, ks: n };
+        if (typ === 'prijem') {
+          // Cena (za kus bez DPH) a DPH jsou nepovinné; řádek bez ceny se do průměrné ceny nepočítá.
+          const cena = optNumber(p.cena, `Cena u „${nazev}“`, 1e6);
+          const dph = optNumber(p.dph, `DPH u „${nazev}“`, 100);
+          if (cena != null) line.cena = round2(cena);
+          if (dph != null) line.dph = dph;
+        }
+        polozky.push(line);
       }
     }
     if (!polozky.length) throw fail('Doklad nemá žádnou položku s počtem kusů.');
@@ -81,6 +114,7 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     const doc = {
       id: `${key}-${String(db.cisla[key]).padStart(4, '0')}`, typ, datum,
       poznamka: String(body.poznamka ?? '').trim().slice(0, 200), polozky,
+      ...(typ === 'prijem' && String(body.dodavatel ?? '').trim() ? { dodavatel: String(body.dodavatel).trim().slice(0, 100) } : {}),
       vytvoreno: new Date().toISOString(), storno: null,
     };
     if (replaced) { replaced.storno = doc.vytvoreno; replaced.nahrazen = doc.id; doc.nahrazuje = replaced.id; }
@@ -90,12 +124,15 @@ export async function startSklad({ file, port, open = false, log = console.log, 
 
   function csv() {
     const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
-    const rows = [['Doklad', 'Typ', 'Datum', 'Zboží', 'Kusů', 'Poznámka', 'Stornováno'].map(q).join(';')];
+    const cz = (n) => (n == null ? '' : String(round2(n)).replace('.', ','));
+    const rows = [['Doklad', 'Typ', 'Datum', 'Dodavatel', 'Zboží', 'Kusů', 'Cena za kus bez DPH', 'DPH %', 'Celkem bez DPH', 'Celkem s DPH', 'Poznámka', 'Stornováno'].map(q).join(';')];
     const label = { prijem: 'Příjemka', vydej: 'Výdejka', inventura: 'Inventura' };
     for (const d of db.doklady) {
       for (const p of d.polozky) {
         const ks = d.typ === 'vydej' ? -p.ks : p.ks;
-        rows.push([d.id, label[d.typ], d.datum, p.nazev, ks, d.poznamka, d.storno ? 'ano' : ''].map(q).join(';'));
+        const bez = p.cena == null ? null : p.ks * p.cena;
+        const s = bez == null || p.dph == null ? null : bez * (1 + p.dph / 100);
+        rows.push([d.id, label[d.typ], d.datum, d.dodavatel, p.nazev, ks, cz(p.cena), cz(p.dph), cz(bez), cz(s), d.poznamka, d.storno ? 'ano' : ''].map(q).join(';'));
       }
     }
     return '﻿' + rows.join('\r\n') + '\r\n';
@@ -121,7 +158,8 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     try {
       if (req.method === 'GET' && path === '/') return send(200, page, 'text/html; charset=utf-8');
       if (req.method === 'GET' && path === '/api/stav') {
-        return send(200, { zbozi: overview(), doklady: [...db.doklady].reverse(), automatStazeno: db.automatStazeno ?? null });
+        const dodavatele = [...new Set(db.doklady.map((d) => d.dodavatel).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'cs'));
+        return send(200, { zbozi: overview(), doklady: [...db.doklady].reverse(), dodavatele, automatStazeno: db.automatStazeno ?? null, stahovani: hooks.status?.() ?? { bezi: false, chyba: null } });
       }
       if (req.method === 'GET' && path === '/export.csv') {
         return send(200, csv(), 'text/csv; charset=utf-8', { 'Content-Disposition': 'attachment; filename="sklad-doklady.csv"' });
@@ -140,6 +178,13 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         d.storno = new Date().toISOString();
         await save(); onChange(summary());
         log(`Sklad: stornován doklad ${id}`);
+        return send(200, { ok: true });
+      }
+      if (req.method === 'POST' && path === '/api/obnovit') {
+        await readJson(req);
+        if (!hooks.refresh) throw fail('Doplněk se ještě spouští, zkus to za chvíli.');
+        hooks.refresh();
+        log('Sklad: ruční načtení zboží z automatu');
         return send(200, { ok: true });
       }
       if (req.method === 'POST' && path === '/api/zbozi') {

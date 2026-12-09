@@ -53,12 +53,13 @@ Zařízení pro každý automat:
 V postranním panelu je stránka **Sklad automatu** (zapni u doplňku „Zobrazit v postranním panelu“).
 Slouží k vedení zásob, kterými automat doplňuješ. Všechno se zadává ručně, doplněk sám žádný doklad nevytváří.
 
-- **Příjemka** – zboží, které přibylo do skladu.
+- **Příjemka** – zboží, které přibylo do skladu. Nepovinně dodavatel, cena za kus bez DPH a sazba DPH;
+  z řádků s cenou se počítá průměrná nákupní cena zboží, řádky bez ceny se do ní nepočítají.
 - **Výdejka** – zboží, které jsi ze skladu odnesl do automatu.
 - **Inventura** – napíšeš skutečný počet kusů, rozdíl se zapíše sám.
 - **Doklady** – historie; doklad jde opravit (původní se stornuje a nahradí) nebo stornovat. Nic se nemaže.
 
-Seznam zboží se bere z automatu, další zboží jde přidat ručně. U výdejky se jen pro informaci ukazuje,
+Seznam zboží se bere z automatu (tlačítkem „Načíst teď“ ho stáhneš hned), další zboží jde přidat ručně. U výdejky se jen pro informaci ukazuje,
 kolik kusů v automatu chybí. Data jsou v souboru `sklad.json` ve složce nastavení doplňku
 (`addon_configs`), jsou součástí zálohy doplňku a jdou stáhnout jako CSV.
 

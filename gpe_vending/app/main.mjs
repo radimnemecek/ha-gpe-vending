@@ -78,13 +78,14 @@ function inActiveWindow(now = new Date()) {
 // ---------- sklad mimo automat (ruční příjemky a výdejky, stránka v postranním panelu) ----------
 const SKLAD_STATE = `${BASE}/sklad/state`;
 let publishSklad = () => {};
+const skladHooks = { refresh: null, status: () => ({ bezi: false, chyba: null }) }; // naplní se, až běží plánování
 let sklad = null;
 try {
   sklad = await startSklad({
     file: process.env.SKLAD_FILE || '/config/sklad.json',
     port: Number(process.env.SKLAD_PORT) || 8099,
     open: process.env.SKLAD_OPEN === '1',
-    log, onChange: (s) => publishSklad(s),
+    log, onChange: (s) => publishSklad(s), hooks: skladHooks,
   });
 } catch (e) { log('CHYBA: Stránku Sklad se nepodařilo spustit:', e.message); }
 
@@ -310,7 +311,9 @@ async function cycle(forced = false) {
 }
 
 // ---------- plánování ----------
-let running = false, pending = false, timer = null;
+let running = false, pending = false, timer = null, lastError = null;
+skladHooks.status = () => ({ bezi: running, chyba: lastError });
+skladHooks.refresh = () => { trigger(true); };
 async function trigger(forced = false) {
   if (running) { pending = true; return; }
   if (!forced && !inActiveWindow()) {
@@ -322,10 +325,12 @@ async function trigger(forced = false) {
   let ok = true;
   try {
     await cycle(forced);
+    lastError = null;
   } catch (e) {
     ok = false;
     const msg = String(e.message || e).split('\n')[0];
     log('CHYBA cyklu:', msg);
+    lastError = msg;
     await pub(BRIDGE_STATE, { last_update: null, last_attempt: new Date().toISOString(), error: msg }).catch(() => {});
   }
   running = false;
