@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.4.2
+- Přehlednější seznam dokladů: barevné odlišení typu, stornované doklady šedě se štítkem místo přeškrtnutí.
+
 ## 0.4.1
 - Příjemka: čtyři propojená cenová pole (za kus bez DPH / s DPH, celkem bez DPH / s DPH). Vyplníš kterékoli,
   ostatní se dopočítají; ukládá se jen cena za kus bez DPH.

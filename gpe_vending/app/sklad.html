@@ -41,9 +41,14 @@
   .btn:disabled { opacity: .5; }
   .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   .bar > div { max-width: 736px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
-  .tag { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 99px; border: 1px solid currentColor; }
-  .t-prijem { color: var(--ok); } .t-vydej { color: var(--warn); } .t-inventura { color: var(--muted); }
-  .storno .name, .storno .num { text-decoration: line-through; color: var(--muted); }
+  .doc { border-left: 4px solid var(--c); }
+  .doc .typ { color: var(--c); font-weight: 700; }
+  .doc .cislo { color: var(--muted); font-size: 13px; font-weight: 500; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .doc .right { text-align: right; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: var(--muted); background: var(--bg); border-radius: 6px; padding: 2px 7px; }
+  .t-prijem { --c: var(--ok); } .t-vydej { --c: var(--warn); } .t-inventura { --c: var(--muted); }
+  .doc.storno { --c: var(--line); }
+  .doc.storno .typ, .doc.storno .num { color: var(--muted); font-weight: 600; }
   .items { padding: 0 12px 12px; font-size: 14px; }
   .items table { width: 100%; border-collapse: collapse; }
   .items td { padding: 4px 0; border-top: 1px solid var(--line); }
@@ -298,11 +303,13 @@ function renderDoklady() {
   for (const d of data.doklady) {
     const total = d.polozky.reduce((a, p) => a + p.ks, 0);
     const sign = d.typ === 'vydej' ? '−' : d.typ === 'prijem' ? '+' : total > 0 ? '+' : total < 0 ? '−' : '';
-    const head = el('div', { className: 'row' + (d.storno ? ' storno' : ''), style: 'cursor:pointer' },
+    const head = el('div', { className: `row doc t-${d.typ}` + (d.storno ? ' storno' : ''), style: 'cursor:pointer' },
       el('div', { className: 'grow' },
-        el('div', { className: 'name' }, el('span', { className: `tag t-${d.typ}`, textContent: LABEL[d.typ] }), ` ${d.id}`),
-        el('div', { className: 'sub', textContent: `${fmtDate(d.datum)}${d.dodavatel ? ' · ' + d.dodavatel : ''}${d.poznamka ? ' · ' + d.poznamka : ''}${d.storno ? (d.nahrazen ? ` · nahrazen dokladem ${d.nahrazen}` : ' · stornováno') : ''}` })),
-      el('div', { className: 'num', innerHTML: `${sign}${Math.abs(total)} <small>ks</small>` }));
+        el('div', {}, el('span', { className: 'typ', textContent: LABEL[d.typ] }), el('span', { className: 'cislo', textContent: d.id })),
+        el('div', { className: 'sub', textContent: [fmtDate(d.datum), d.dodavatel, d.poznamka, d.nahrazen && `nahrazen dokladem ${d.nahrazen}`].filter(Boolean).join(' · ') })),
+      el('div', { className: 'right' },
+        el('div', { className: 'num', innerHTML: `${sign}${Math.abs(total)} <small>ks</small>` }),
+        ...(d.storno ? [el('span', { className: 'badge', textContent: d.nahrazen ? 'Nahrazeno' : 'Stornováno' })] : [])));
     const body = el('div', { className: 'items', hidden: true });
     const tb = el('table');
     for (const p of d.polozky) {
