@@ -156,7 +156,7 @@
       </div>
     </div>
     <div class="card">
-      <div class="head"><div class="title">Zboží ve skladu</div></div>
+      <div class="head"><div class="title grow">Zboží ve skladu</div><a class="btn small" href="export/sklad.xlsx">Export do Excelu</a></div>
       <div class="tools"><input id="hledat-sklad" type="search" placeholder="Hledat zboží"></div>
       <div class="list" id="sklad-list"></div>
     </div>
@@ -222,7 +222,7 @@
 
   <section id="tab-nakup" hidden>
     <div class="card">
-      <div class="head"><div class="title">Nákupní seznam</div></div>
+      <div class="head"><div class="title grow">Nákupní seznam</div><a class="btn small" href="export/nakup.xlsx">Export do Excelu</a></div>
       <div class="pad">
         <div class="cols">
           <div><label for="cil-dni">Chci mít zásobu na (dní)</label><input id="cil-dni" type="number" inputmode="numeric" min="1" max="180" step="1"></div>
@@ -238,7 +238,7 @@
 
   <section id="tab-doklady" hidden>
     <div class="card">
-      <div class="head"><div class="title">Doklady</div></div>
+      <div class="head"><div class="title grow">Doklady</div><a class="btn small" id="doklady-export" href="export/doklady.xlsx">Export do Excelu</a></div>
       <div class="tools filters">
       <div><label for="f-typ">Typ dokladu</label><select id="f-typ" class="sel"><option value="">Všechny</option><option value="prijem">Příjemky</option><option value="vydej">Výdejky</option><option value="inventura">Inventury</option></select></div>
       <div><label for="f-mesic">Měsíc</label><select id="f-mesic" class="sel"></select></div>
@@ -246,7 +246,6 @@
     </div>
       <div class="list" id="doklady-list"></div>
     </div>
-    <p class="center"><a class="btn" href="export.csv">Stáhnout všechny doklady (CSV pro Excel)</a></p>
   </section>
 </main>
 <script>
@@ -537,6 +536,8 @@ function renderDoklady() {
   fm.replaceChildren(el('option', { value: '', textContent: 'Všechny' }), ...months.map((m) => el('option', { value: m, textContent: `${+m.slice(5)}/${m.slice(0, 4)}` })));
   fm.value = months.includes(keep) ? keep : '';
   const ft = $('#f-typ').value, fz = $('#f-zbozi').value.trim();
+  // Export bere stejný filtr, jaký je právě nastavený.
+  $('#doklady-export').href = 'export/doklady.xlsx?' + new URLSearchParams({ typ: ft, mesic: fm.value, zbozi: fz });
   if (!data.doklady.length) return list.append(el('div', { className: 'empty', textContent: 'Zatím žádné doklady.' }));
   const docs = data.doklady.filter((d) => (!ft || d.typ === ft) && (!fm.value || d.datum.startsWith(fm.value)) && (!fz || d.polozky.some((p) => match(p.nazev, fz))));
   if (!docs.length) return list.append(el('div', { className: 'empty', textContent: 'Žádný doklad neodpovídá filtru.' }));
@@ -567,12 +568,13 @@ function renderDoklady() {
       if (priced.some((p) => p.dph != null)) tb.append(el('tr', { className: 'tot' }, el('td', { textContent: 'Celkem s DPH' }), el('td', { textContent: kc(sDph) })));
     }
     body.append(tb);
+    const act = el('div', { className: 'actions' });
+    body.append(act);
     if (!d.storno) {
-      const act = el('div', { className: 'actions' });
       if (d.typ !== 'inventura') act.append(el('button', { className: 'btn small', textContent: 'Opravit', onclick: () => editDoc(d) }));
       act.append(el('button', { className: 'btn small danger', textContent: 'Stornovat', onclick: () => stornoDoc(d) }));
-      body.append(act);
     }
+    act.append(el('a', { className: 'btn small', textContent: 'Export do Excelu', href: 'export/doklad.xlsx?' + new URLSearchParams({ id: d.id }) }));
     head.addEventListener('click', () => (body.hidden = !body.hidden));
     list.append(el('div', { className: 'item' }, head, body));
   }

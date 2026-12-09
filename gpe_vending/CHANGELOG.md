@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+- Export do Excelu (.xlsx) připravený k tisku: stav skladu, nákupní seznam se sloupcem na odškrtávání,
+  doklady podle právě nastaveného filtru a každý doklad zvlášť (tlačítko v rozbaleném dokladu).
+
 ## 0.7.0
 - Sjednocený vzhled celé stránky skladu: každá karta má hlavičku s názvem, hledání a filtry jsou uvnitř karty se seznamem,
   všechna pole a tlačítka mají stejnou výšku a zaoblení, stavy (stornováno, nepárováno, zapsáno dokladem, koupit)

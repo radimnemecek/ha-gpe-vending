@@ -3,6 +3,7 @@
 import { createServer } from 'node:http';
 import { readFile, writeFile, rename } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { xlsx } from './xlsx.mjs';
 
 const TYPES = { prijem: 'P', vydej: 'V', inventura: 'I' };
 const INGRESS_IP = '172.30.32.2'; // odtud chodí požadavky z Home Assistantu
@@ -243,6 +244,60 @@ export async function startSklad({ file, port, open = false, log = console.log, 
     return '﻿' + rows.join('\r\n') + '\r\n';
   }
 
+  // ---------- exporty do Excelu (připravené k tisku na šířku stránky) ----------
+  const LABEL = { prijem: 'Příjemka', vydej: 'Výdejka', inventura: 'Inventura' };
+  const czDate = (s) => { const [y, m, d] = s.slice(0, 10).split('-'); return `${+d}. ${+m}. ${y}`; };
+  const plain = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const cenaLabel = vatPayer ? 'bez DPH' : 's DPH';
+  const lineTotals = (p) => { const bez = p.cena == null ? null : p.ks * p.cena; return [bez, bez == null || p.dph == null ? null : bez * (1 + p.dph / 100)]; };
+
+  function exportSklad() {
+    const z = overview().filter((i) => i.sklad !== 0 || i.vAutomatu);
+    const rows = z.map((i) => [i.nazev, i.sklad, i.stavAutomat, i.naklad, i.naklad != null ? round2(Math.max(i.sklad, 0) * i.naklad) : null, i.prodejniCena, i.marzeKc, i.marzePct]);
+    return xlsx({ sheet: 'Sklad', title: `Stav skladu k ${czDate(ymd(new Date()))}`, info: [`Ceny a hodnota ${cenaLabel}, podle průměrných nákupních cen.`], landscape: true,
+      columns: [{ name: 'Zboží', width: 30 }, { name: 'Skladem ks', width: 11, type: 'int' }, { name: 'V automatu ks', width: 12, type: 'int' }, { name: `Nákupní cena ${cenaLabel}`, width: 14, type: 'money' },
+        { name: 'Hodnota skladu', width: 14, type: 'money' }, { name: 'Prodejní cena', width: 13, type: 'money' }, { name: 'Marže Kč', width: 11, type: 'money' }, { name: 'Marže %', width: 10, type: 'money' }],
+      rows, total: ['Celkem', z.reduce((a, i) => a + i.sklad, 0), z.reduce((a, i) => a + (i.stavAutomat ?? 0), 0), null, stockValue(z), null, null, null] });
+  }
+  function exportNakup() {
+    const z = overview().filter((i) => i.koupit > 0).sort((a, b) => (a.vystaciDni ?? 1e9) - (b.vystaciDni ?? 1e9));
+    return xlsx({ sheet: 'Nákup', title: `Nákupní seznam ${czDate(ymd(new Date()))}`, info: [`Zásoba počítaná na ${db.nastaveni.cilDni} dní. Poslední sloupec je na odškrtávání.`],
+      columns: [{ name: 'Zboží', width: 32 }, { name: 'Koupit ks', width: 11, type: 'int' }, { name: 'Skladem ks', width: 11, type: 'int' }, { name: 'V automatu ks', width: 12, type: 'int' }, { name: 'Vystačí dní', width: 11, type: 'money' }, { name: 'Koupeno', width: 12 }],
+      rows: z.map((i) => [i.nazev, i.koupit, i.sklad, i.stavAutomat, i.vystaciDni, null]), total: ['Celkem', z.reduce((a, i) => a + i.koupit, 0), null, null, null, null] });
+  }
+  function exportDoklady(q) {
+    const typ = q.get('typ') || '', mesic = q.get('mesic') || '', zb = plain((q.get('zbozi') || '').trim());
+    const docs = [...db.doklady].reverse().filter((d) => (!typ || d.typ === typ) && (!mesic || d.datum.startsWith(mesic)) && (!zb || d.polozky.some((p) => plain(p.nazev).includes(zb))));
+    const rows = [];
+    for (const d of docs) for (const p of d.polozky) {
+      if (zb && !plain(p.nazev).includes(zb)) continue;
+      const [bez, s] = lineTotals(p);
+      rows.push([d.id, LABEL[d.typ] + (d.typ === 'vydej' ? ` – ${DUVODY[d.duvod ?? 'automat']}` : ''), czDate(d.datum), d.dodavatel ?? '', p.nazev, d.typ === 'vydej' ? -p.ks : p.ks, p.cena ?? null, p.dph ?? null, bez, s, d.poznamka ?? '', d.storno ? 'ano' : '']);
+    }
+    const filtr = [typ && LABEL[typ], mesic && `${+mesic.slice(5)}/${mesic.slice(0, 4)}`, zb && `zboží „${q.get('zbozi').trim()}“`].filter(Boolean);
+    return xlsx({ sheet: 'Doklady', title: 'Doklady skladu', info: [filtr.length ? `Filtr: ${filtr.join(', ')}` : 'Všechny doklady', `Vytištěno ${czDate(ymd(new Date()))}`], landscape: true,
+      columns: [{ name: 'Doklad', width: 13 }, { name: 'Typ', width: 20 }, { name: 'Datum', width: 11 }, { name: 'Dodavatel', width: 16 }, { name: 'Zboží', width: 26 }, { name: 'Kusů', width: 8, type: 'int' },
+        { name: 'Cena/ks bez DPH', width: 11, type: 'money' }, { name: 'DPH %', width: 7, type: 'int' }, { name: 'Celkem bez DPH', width: 12, type: 'money' }, { name: 'Celkem s DPH', width: 12, type: 'money' }, { name: 'Poznámka', width: 26 }, { name: 'Storno', width: 8 }],
+      rows });
+  }
+  function exportDoklad(id) {
+    const d = db.doklady.find((x) => x.id === id);
+    if (!d) throw fail('Doklad neexistuje.');
+    const info = [`Datum: ${czDate(d.datum)}`];
+    if (d.dodavatel) info.push(`Dodavatel: ${d.dodavatel}`);
+    if (d.typ === 'vydej') info.push(`Důvod: ${DUVODY[d.duvod ?? 'automat']}`);
+    if (d.poznamka) info.push(`Poznámka: ${d.poznamka}`);
+    if (d.storno) info.push(d.nahrazen ? `Nahrazeno dokladem ${d.nahrazen}` : 'STORNOVÁNO');
+    const inv = d.typ === 'inventura', priced = d.polozky.some((p) => p.cena != null);
+    const columns = inv ? [{ name: 'Zboží', width: 34 }, { name: 'Vedeno ks', width: 12, type: 'int' }, { name: 'Skutečnost ks', width: 13, type: 'int' }, { name: 'Rozdíl ks', width: 12, type: 'int' }]
+      : priced ? [{ name: 'Zboží', width: 34 }, { name: 'Kusů', width: 9, type: 'int' }, { name: 'Cena/ks bez DPH', width: 12, type: 'money' }, { name: 'DPH %', width: 8, type: 'int' }, { name: 'Celkem bez DPH', width: 14, type: 'money' }, { name: 'Celkem s DPH', width: 14, type: 'money' }]
+      : [{ name: 'Zboží', width: 40 }, { name: 'Kusů', width: 12, type: 'int' }];
+    const rows = d.polozky.map((p) => inv ? [p.nazev, p.puvodne, p.skutecnost, p.ks] : priced ? [p.nazev, p.ks, p.cena ?? null, p.dph ?? null, ...lineTotals(p)] : [p.nazev, p.ks]);
+    const sum = (f) => round2(d.polozky.reduce((a, p) => a + (f(p) ?? 0), 0));
+    const total = inv ? ['Celkem', null, null, sum((p) => p.ks)] : priced ? ['Celkem', sum((p) => p.ks), null, null, sum((p) => lineTotals(p)[0]), sum((p) => lineTotals(p)[1])] : ['Celkem', sum((p) => p.ks)];
+    return xlsx({ sheet: d.id, title: `${LABEL[d.typ]} ${d.id}`, info, columns, rows, total });
+  }
+
   const page = await readFile(fileURLToPath(new URL('./sklad.html', import.meta.url)), 'utf8');
 
   async function readJson(req) {
@@ -270,6 +325,15 @@ export async function startSklad({ file, port, open = false, log = console.log, 
         const doplneni = db.doplneni.filter((r) => refillOpen(r) || ++done <= 30).map((r) => ({ id: r.id, cas: r.cas, zarizeni: r.zarizeni, davka: r.davka, polozky: r.polozky, ignor: !!r.ignor, doklady: refillDocs(r), otevrene: refillOpen(r) }));
         return send(200, { zbozi, doplneni, doklady: [...db.doklady].reverse(), dodavatele, automatStazeno: db.automatStazeno ?? null,
           hodnotaSkladu: stockValue(zbozi), hodnotaAutomat: machineValue(zbozi), cilDni: db.nastaveni.cilDni, zakladProdeju: st.zaklad, platceDph: vatPayer, duvody: DUVODY, stahovani: hooks.status?.() ?? { bezi: false, chyba: null } });
+      }
+      if (req.method === 'GET' && path.startsWith('/export/') && path.endsWith('.xlsx')) {
+        const q = new URL(req.url, 'http://x').searchParams;
+        const kind = path.slice(8, -5);
+        const made = kind === 'sklad' ? [exportSklad(), `sklad-${ymd(new Date())}`] : kind === 'nakup' ? [exportNakup(), `nakupni-seznam-${ymd(new Date())}`]
+          : kind === 'doklady' ? [exportDoklady(q), 'sklad-doklady'] : kind === 'doklad' ? [exportDoklad(q.get('id') || ''), (q.get('id') || 'doklad').replace(/[^A-Za-z0-9-]/g, '')] : null;
+        if (!made) return send(404, { chyba: 'Nenalezeno.' });
+        res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Cache-Control': 'no-store', 'Content-Disposition': `attachment; filename="${made[1]}.xlsx"` });
+        return res.end(made[0]);
       }
       if (req.method === 'GET' && path === '/export.csv') {
         return send(200, csv(), 'text/csv; charset=utf-8', { 'Content-Disposition': 'attachment; filename="sklad-doklady.csv"' });
