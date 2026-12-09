@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.2
+- Ikona a logo doplňku.
+
 ## 0.2.1
 - Výběr období tržeb jako čtyři přepínače s českými názvy (místo seznamu `dnes`, `vcera`…).
 

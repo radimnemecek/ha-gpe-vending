@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- pozadí: zaoblený čtverec -->
+  <rect x="8" y="8" width="240" height="240" rx="46" fill="#E8590C"/>
+  <!-- tělo automatu -->
+  <rect x="62" y="44" width="132" height="168" rx="14" fill="#fff"/>
+  <!-- okno se zbožím -->
+  <rect x="74" y="58" width="74" height="104" rx="6" fill="#E8590C"/>
+  <!-- police -->
+  <rect x="74" y="90" width="74" height="5" fill="#fff"/>
+  <rect x="74" y="126" width="74" height="5" fill="#fff"/>
+  <!-- zboží na policích -->
+  <g fill="#fff">
+    <rect x="82" y="68" width="12" height="22" rx="3"/><rect x="105" y="68" width="12" height="22" rx="3"/><rect x="128" y="68" width="12" height="22" rx="3"/>
+    <rect x="82" y="104" width="12" height="22" rx="3"/><rect x="105" y="104" width="12" height="22" rx="3"/><rect x="128" y="104" width="12" height="22" rx="3"/>
+    <rect x="82" y="140" width="12" height="22" rx="3"/><rect x="105" y="140" width="12" height="22" rx="3"/>
+  </g>
+  <!-- displej, klávesnice, platba -->
+  <g fill="#E8590C">
+    <rect x="158" y="60" width="26" height="16" rx="3"/>
+    <circle cx="164" cy="90" r="3.5"/><circle cx="178" cy="90" r="3.5"/>
+    <circle cx="164" cy="103" r="3.5"/><circle cx="178" cy="103" r="3.5"/>
+    <circle cx="164" cy="116" r="3.5"/><circle cx="178" cy="116" r="3.5"/>
+    <rect x="160" y="134" width="22" height="6" rx="3"/>
+    <!-- výdejní otvor -->
+    <rect x="74" y="174" width="108" height="26" rx="6"/>
+  </g>
+  <rect x="84" y="174" width="88" height="10" rx="2" fill="#fff" opacity=".35"/>
+</svg>
