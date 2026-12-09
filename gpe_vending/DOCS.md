@@ -24,7 +24,7 @@ Vše je na záložce **Konfigurace**:
 | Interval stahování | V minutách (min. 5, doporučeno 15–60) |
 | Stahovat od / do | Denní okno, mimo které se nestahuje |
 | Hranice „dochází“ | Kolik % kapacity už znamená „dochází“ |
-| Senzory tržeb za období | Která období chceš: `dnes`, `vcera`, `tento_tyden`, `tento_mesic` |
+| Tržba dnes / včera / tento týden / tento měsíc | Přepínače: pro která období chceš senzor tržby |
 | Senzor skladu pro každé zboží | Senzor s % pro každou položku (výchozí zapnuto) |
 | Senzor dnešního prodeje pro každé zboží | Počet ks za dnešek pro každou položku (výchozí vypnuto) |
 

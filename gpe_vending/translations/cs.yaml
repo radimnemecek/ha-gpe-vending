@@ -23,9 +23,18 @@ configuration:
   low_percent:
     name: Hranice „dochází“ (%)
     description: Položka se hlásí jako docházející, když jí zbývá nejvýše tolik procent kapacity (nebo je vyprodaná).
-  sales_periods:
-    name: Senzory tržeb za období
-    description: Pro každé vybrané období vznikne jeden senzor s tržbou v Kč (počet kusů a rozpis po zboží jsou v atributech). „dnes“ se stahuje při každé kontrole, ostatní období jen jednou denně.
+  sales_today:
+    name: Tržba dnes
+    description: Senzor s dnešní tržbou v Kč (počet kusů a rozpis po zboží v atributech). Stahuje se při každé kontrole.
+  sales_yesterday:
+    name: Tržba včera
+    description: Senzor se včerejší tržbou. Stahuje se jednou denně.
+  sales_this_week:
+    name: Tržba tento týden
+    description: Senzor s tržbou od pondělí. Stahuje se jednou denně, takže během dne nezahrnuje nejnovější dnešní prodeje.
+  sales_this_month:
+    name: Tržba tento měsíc
+    description: Senzor s tržbou od 1. dne v měsíci. Stahuje se jednou denně.
   item_stock_sensors:
     name: Senzor skladu pro každé zboží
     description: Vytvoří pro každou položku v automatu senzor se zbývajícími procenty.

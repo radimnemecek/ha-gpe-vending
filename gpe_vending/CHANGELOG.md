@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.2.1
+- Výběr období tržeb jako čtyři přepínače s českými názvy (místo seznamu `dnes`, `vcera`…).
+
 ## 0.2.0
 - Volba „Senzory tržeb za období“: dnes, včera, tento týden, tento měsíc (rozpis v atributech).
   Období kromě „dnes“ se stahují jen jednou denně.

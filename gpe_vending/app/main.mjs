@@ -44,7 +44,12 @@ const PERIODS = {
   tento_tyden: { label: 'Tento týden', name: 'Tržba tento týden', key: 'sales_revenue_tento_tyden', start: () => { const d = startOfDay(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; } },
   tento_mesic: { label: 'Tento měsíc', name: 'Tržba tento měsíc', key: 'sales_revenue_tento_mesic', start: () => { const d = startOfDay(); d.setDate(1); return d; } },
 };
-const periods = [...new Set(opt.sales_periods ?? ['dnes'])].filter((p) => PERIODS[p]);
+const periods = [
+  (opt.sales_today ?? true) && 'dnes',
+  opt.sales_yesterday && 'vcera',
+  opt.sales_this_week && 'tento_tyden',
+  opt.sales_this_month && 'tento_mesic',
+].filter(Boolean);
 const wantToday = periods.includes('dnes') || !!opt.item_sales_sensors;
 // Ostatní období se stahují jen 1× denně (a po restartu / tlačítku „Stáhnout teď“).
 const dailyCache = { day: null, data: {} };
