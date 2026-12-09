@@ -12,7 +12,7 @@ návod pro uživatele v [`gpe_vending/DOCS.md`](gpe_vending/DOCS.md).
    se objeví „GPE Vending (A5Web)“ → Instalovat (HA si obraz sestaví sám, trvá několik minut).
 
 **B) Přes GitHub**
-1. Nahraj tento repozitář na GitHub a v `repository.yaml` a `gpe_vending/config.yaml` nahraď `OWNER`.
+1. Nahraj tento repozitář na GitHub a v `repository.yaml` a `gpe_vending/config.yaml` nahraď `radimnemecek`.
 2. Nastavení → Doplňky → Obchod → ⋮ → *Repozitáře* → vlož adresu repozitáře.
 
 Pak: záložka Konfigurace → jméno a heslo → Spustit.
