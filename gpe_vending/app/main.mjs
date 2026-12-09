@@ -34,7 +34,7 @@ const cfg = {
   headless: true,
 };
 const lowPct = opt.low_percent ?? 30;
-const intervalMin = Math.max(5, opt.scan_interval ?? 30);
+const intervalMin = Math.max(5, opt.scan_interval ?? 15);
 const discoveryPrefix = opt.discovery_prefix || 'homeassistant';
 const wantedIds = (opt.machine_ids || []).map(String).map((s) => s.trim()).filter(Boolean);
 
