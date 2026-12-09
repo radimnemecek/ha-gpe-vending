@@ -60,6 +60,8 @@ Slouží k vedení zásob, kterými automat doplňuješ. Všechno se zadává ru
   zapsat jedním dokladem, a dej „Vytvořit koncept“ – počty zkontroluješ a uložíš ty. Doplnění, které zapisovat
   nechceš, označ „Nepárovat“.
 - **Inventura** – napíšeš skutečný počet kusů, rozdíl se zapíše sám.
+- **Načíst ze souboru** – u příjemky předvyplní položky ze souboru CSV se sloupci `Zboží;Kusů;DPH %;Cena/ks s DPH;Cena/ks bez DPH`
+  (ceny a DPH jsou nepovinné). Hodí se pro první naskladnění.
 - **Export do Excelu** – tlačítko je u seznamu zboží, u nákupního seznamu, u dokladů (vezme právě nastavený filtr)
   a v každém rozbaleném dokladu. Soubory jsou nastavené na tisk na šířku stránky A4.
 - **Doklady** – historie; doklad jde opravit (původní se stornuje a nahradí) nebo stornovat. Nic se nemaže.

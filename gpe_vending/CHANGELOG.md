@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+- Příjemku jde načíst ze souboru CSV (tlačítko „Načíst ze souboru“ u položek dokladu): sloupce Zboží, Kusů
+  a volitelně DPH %, Cena/ks s DPH, Cena/ks bez DPH. Zboží, které ve skladu ještě není, se po potvrzení přidá.
+  Nic se neuloží samo, doklad se jen předvyplní ke kontrole.
+
 ## 0.8.0
 - Export do Excelu (.xlsx) připravený k tisku: stav skladu, nákupní seznam se sloupcem na odškrtávání,
   doklady podle právě nastaveného filtru a každý doklad zvlášť (tlačítko v rozbaleném dokladu).

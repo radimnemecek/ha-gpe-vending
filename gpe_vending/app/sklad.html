@@ -209,7 +209,7 @@
       </div>
     </div>
     <div class="card">
-      <div class="head"><div class="title">Položky dokladu</div></div>
+      <div class="head"><div class="title grow">Položky dokladu</div><label class="btn small" id="import-wrap">Načíst ze souboru<input type="file" id="import" accept=".csv,text/csv,text/plain" hidden></label></div>
       <div class="tools"><input id="hledat-novy" type="search" placeholder="Hledat zboží"></div>
       <div class="list" id="novy-list"></div>
     </div>
@@ -454,7 +454,7 @@ function renderNovy() {
   for (const b of document.querySelectorAll('#typ button')) b.classList.toggle('on', b.dataset.typ === typ);
   $('#typ-hint').textContent = HINT[typ];
   $('#oprava').hidden = !nahrazuje;
-  $('#dodavatel-wrap').hidden = typ !== 'prijem';
+  $('#dodavatel-wrap').hidden = $('#import-wrap').hidden = typ !== 'prijem';
   $('#duvod-wrap').hidden = typ !== 'vydej';
   if (!$('#duvod').options.length) $('#duvod').replaceChildren(...Object.entries(data.duvody || { automat: 'Do automatu' }).map(([value, textContent]) => el('option', { value, textContent })));
   $('#dodavatele').replaceChildren(...(data.dodavatele || []).map((d) => el('option', { value: d })));
@@ -667,6 +667,64 @@ $('#ulozit').addEventListener('click', async () => {
     }
     showTab('doklady'); flash(`Doklad ${r.id} je uložený.`);
   } catch (e) { flash(e.message, false); renderSouhrn(); }
+});
+// ---------- načtení příjemky ze souboru CSV (sloupce: zboží, kusy, volitelně DPH % a cena za kus) ----------
+const klic = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[´`'’]/g, "'").replace(/\s+/g, ' ').trim();
+function parseCsv(text) {
+  text = text.replace(/^\ufeff/, '');
+  const first = text.split(/\r?\n/, 1)[0];
+  const sep = (first.match(/;/g) || []).length >= (first.match(/,/g) || []).length ? ';' : ',';
+  const rows = []; let row = [], cell = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { cell += '"'; i++; } else q = false; } else cell += c; }
+    else if (c === '"') q = true;
+    else if (c === sep) { row.push(cell); cell = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell); rows.push(row); row = []; cell = ''; }
+    else cell += c;
+  }
+  if (cell !== '' || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((x) => x.trim() !== ''));
+}
+$('#import').addEventListener('change', async (ev) => {
+  const file = ev.target.files[0]; ev.target.value = '';
+  if (!file) return;
+  try {
+    const rows = parseCsv(await file.text());
+    const head = (rows.shift() || []).map(klic);
+    const col = (...pats) => head.findIndex((h) => pats.some((p) => p.test(h)));
+    const cN = col(/^zbozi/, /^nazev/), cK = col(/^kusu$/, /^ks$/, /^pocet/, /^stav ks/), cD = col(/^dph/, /^sazba/);
+    const cS = col(/cena.*s dph/), cB = col(/cena.*bez dph/);
+    if (cN < 0 || cK < 0) throw new Error('V souboru chybí sloupec „Zboží“ nebo „Kusů“.');
+    const znam = new Map(data.zbozi.map((z) => [klic(z.nazev), z.nazev]));
+    const nacist = [], nove = [], spatne = [];
+    for (const r of rows) {
+      const nazev = (r[cN] || '').trim(), ks = parseNum(r[cK]);
+      if (!nazev || ks == null || ks === 0) continue;
+      if (!Number.isInteger(ks) || ks < 0) { spatne.push(nazev); continue; }
+      const d = cD < 0 ? null : parseNum(r[cD]), s = cS < 0 ? null : parseNum(r[cS]), b = cB < 0 ? null : parseNum(r[cB]);
+      if (!znam.has(klic(nazev))) nove.push(nazev);
+      nacist.push({ nazev, ks, d, s, b });
+    }
+    if (spatne.length) throw new Error(`Počet kusů musí být celé kladné číslo: ${spatne.join(', ')}.`);
+    if (!nacist.length) throw new Error('V souboru není žádný řádek s počtem kusů.');
+    if (nove.length && !confirm(`Tohle zboží ve skladu ještě není a přidám ho:\n${nove.join('\n')}\n\nPokračovat?`)) return;
+    for (const n of nove) { await api('api/zbozi', { nazev: n }); znam.set(klic(n), n.slice(0, 80)); }
+    if (nove.length) data = await api('api/stav');
+    typ = 'prijem'; qty = {}; cena = {}; dph = {}; src = {}; nahrazuje = null; koncept = null;
+    for (const x of nacist) {
+      const n = znam.get(klic(x.nazev));
+      qty[n] = String((Number(qty[n]) || 0) + x.ks);
+      dph[n] = x.d == null ? '' : String(x.d);
+      // Cena s DPH má přednost (je přesně to, co je na účtence); bez sazby DPH se použije cena bez DPH.
+      if (x.s != null && x.d != null) src[n] = { pole: 'ks', hodnota: fmtNum(x.s) };
+      else if (x.b != null) src[n] = { pole: 'kb', hodnota: fmtNum(x.b) };
+    }
+    $('#hledat-novy').value = '';
+    renderNovy();
+    const bezCeny = nacist.filter((x) => !src[znam.get(klic(x.nazev))]).length;
+    flash(`Načteno ${nacist.length} položek ze souboru${bezCeny ? `, z toho ${bezCeny} bez ceny` : ''}. Zkontroluj je a ulož doklad.`);
+  } catch (e) { flash(e.message, false); }
 });
 $('#pridat-zbozi').addEventListener('click', async () => {
   try { await api('api/zbozi', { nazev: $('#nove-zbozi').value }); $('#nove-zbozi').value = ''; await load(); flash('Zboží je přidané.'); } catch (e) { flash(e.message, false); }
