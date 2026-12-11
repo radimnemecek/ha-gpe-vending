@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.2
+- Údaj „V automatu“ je barevný: plný zeleně, něco chybí oranžově, vyprodáno červeně, zboží mimo automat šedě.
+
 ## 0.11.1
 - Na širší obrazovce se údaje u zboží (ceny, marže…) řadí vedle sebe podle obsahu a hodnoty se nezalamují.
 - V doplněních automatu jsou počty u položek barevně: doplněno zeleně, vyndáno oranžově.

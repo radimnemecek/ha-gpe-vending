@@ -149,7 +149,7 @@
   @media (min-width: 640px) { .stats { display: flex; flex-wrap: wrap; gap: 8px 32px; } .stats div { min-width: 104px; } .stats b { white-space: nowrap; } }
   .stats div { font-size: 12px; line-height: 1.35; color: var(--muted); }
   .stats b { display: block; font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
-  .stats b.neg { color: var(--bad); } .stats b.plus { color: var(--ok); }
+  .stats b.neg { color: var(--bad); } .stats b.plus { color: var(--ok); } .stats b.minus { color: var(--warn); } .stats b.zero { color: var(--muted); font-weight: 500; }
   .iconbtn { flex: 0 0 auto; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
   .iconbtn:hover { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--text); }
   .line { flex-wrap: wrap; }
@@ -377,12 +377,14 @@ const dny = (v) => `${n1(v)} ${!Number.isInteger(v) ? 'dne' : v === 1 ? 'den' : 
 const statsEl = (pairs) => el('div', { className: 'stats' }, ...pairs.filter(([, v]) => v !== '–').map(([k, v, cls]) => el('div', {}, k, el('b', { className: cls || '', textContent: v }))));
 const stockStats = (z) => [
   ['Skladem', `${z.sklad} ks`, z.sklad < 0 ? 'neg' : ''],
-  ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks` : 'není'],
+  vAutomatu(z),
   ['Prodej za den', z.prodejDen > 0 ? `${n1(z.prodejDen)} ks` : '–'],
   ['Vystačí na', z.vystaciDni != null ? dny(z.vystaciDni) : '–', z.vystaciDni != null && z.vystaciDni < 3 ? 'neg' : ''],
   ['Doporučeno', z.doporuceno > 0 ? `${z.doporuceno} ks` : 'není třeba', z.doporuceno > 0 ? 'plus' : ''],
 ];
-const vAutomatu = (z) => ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks${z.chybi > 0 ? ` · chybí ${z.chybi}` : ''}` : 'není'];
+// Barva říká stav na první pohled: plný zeleně, něco chybí oranžově, vyprodáno červeně, zboží mimo automat šedě.
+const vAutomatu = (z) => ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks${z.chybi > 0 ? ` · chybí ${z.chybi}` : ''}` : 'není',
+  !z.vAutomatu ? 'zero' : !(z.stavAutomat > 0) ? 'neg' : z.chybi > 0 ? 'minus' : 'plus'];
 const nakupniCena = (z) => { const c = data.platceDph ? z.prumCena : z.prumCenaSDph; return ['Nákupní cena', c != null ? kc(c) : '–']; };
 // Údaje o zboží ve Skladu a ve výběru položky dokladu.
 const skladStats = (z) => [vAutomatu(z), nakupniCena(z),
