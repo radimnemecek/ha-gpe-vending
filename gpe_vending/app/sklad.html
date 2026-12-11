@@ -126,7 +126,7 @@
   .items { padding: 0 var(--pad) 14px; font-size: 14px; }
   .items table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
   .items td { padding: 6px 0; border-top: 1px solid var(--line); }
-  .items td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .items td:last-child { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: top; padding-left: 12px; }
   .tot td { font-weight: 700; }
 
   /* Doplnění automatu */
@@ -417,6 +417,34 @@ async function syncNow() {
     }
   } catch (e) { syncing = false; render(); flash(e.message, false); }
 }
+// Pohyby jednoho zboží (rozbalené pod řádkem ve Skladu): platné doklady od nejnovějšího.
+const rozbalene = new Set();
+function pohyby(z) {
+  const box = el('div', { className: 'items' });
+  const rows = [];
+  for (const d of data.doklady) {
+    if (d.storno) continue;
+    for (const p of d.polozky) if (p.nazev === z.nazev) rows.push({ d, p });
+  }
+  rows.sort((a, b) => `${b.d.datum} ${b.d.vytvoreno ?? b.d.id}`.localeCompare(`${a.d.datum} ${a.d.vytvoreno ?? a.d.id}`));
+  if (!rows.length) { box.append(el('div', { className: 'sub', textContent: 'Zatím žádný pohyb – zboží není na žádném dokladu.', style: 'padding-bottom:2px' })); return box; }
+  const tb = el('table');
+  const MAX = 15;
+  for (const { d, p } of rows.slice(0, MAX)) {
+    const ks = d.typ === 'vydej' ? -p.ks : p.ks;
+    const popis = [LABEL[d.typ] + (d.typ === 'vydej' ? ` – ${((data.duvody || {})[d.duvod ?? 'automat'] || '').toLowerCase()}` : ''), d.dodavatel, p.cena != null ? `${kc(data.platceDph || p.dph == null ? p.cena : p.cena * (1 + p.dph / 100))} za kus` : null].filter(Boolean).join(' · ');
+    tb.append(el('tr', {},
+      el('td', {}, el('div', { textContent: `${fmtDate(d.datum)} · ${popis}` }), el('div', { className: 'sub', textContent: [d.id, d.poznamka].filter(Boolean).join(' · ') })),
+      el('td', {}, el('b', { className: ks > 0 ? 'plus' : ks < 0 ? 'minus' : '', textContent: `${ks > 0 ? '+' : ks < 0 ? '−' : ''}${Math.abs(ks)} ks` }))));
+  }
+  box.append(tb);
+  if (rows.length > MAX) {
+    const vse = el('button', { className: 'textbtn', textContent: `Zobrazit všech ${rows.length} pohybů v Dokladech` });
+    vse.addEventListener('click', () => { $('#f-typ').value = ''; $('#f-mesic').value = ''; $('#f-zbozi').value = z.nazev; renderDoklady(); showTab('doklady'); window.scrollTo(0, 0); });
+    box.append(vse);
+  }
+  return box;
+}
 function renderSklad() {
   renderSync();
   const priced = data.zbozi.filter((z) => z.sklad > 0 && z.prumCena != null).length, inStock = data.zbozi.filter((z) => z.sklad > 0).length;
@@ -432,16 +460,21 @@ function renderSklad() {
   for (const z of rows) {
     const cena = data.platceDph ? z.prumCena : z.prumCenaSDph;
     const stats = [
-      ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks${z.chybi > 0 ? `, chybí ${z.chybi}` : ''}` : 'není'],
+      ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks${z.chybi > 0 ? ` · chybí ${z.chybi}` : ''}` : 'není'],
       ['Nákupní cena', cena != null ? kc(cena) : '–'],
       ['Prodejní cena', z.prodejniCena != null ? kc(z.prodejniCena) : '–'],
       ['Marže', z.marzeKc != null ? `${kc(z.marzeKc)}${z.marzePct != null ? ` (${n1(z.marzePct)} %)` : ''}` : '–', z.marzeKc < 0 ? 'neg' : ''],
     ];
-    const row = el('div', { className: 'row top link', title: 'Zobrazit pohyby tohoto zboží' },
+    const open = rozbalene.has(z.nazev);
+    const sipka = el('span', { innerHTML: '<svg class="chevron" viewBox="0 0 12 8" width="12" height="9" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' });
+    const row = el('div', { className: 'row top link' + (open ? '' : ' sbaleno'), title: 'Zobrazit pohyby tohoto zboží', role: 'button', tabIndex: 0 },
       el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), statsEl(stats)),
-      el('div', { className: 'right' }, el('div', { className: 'num ' + (z.sklad < 0 ? 'neg' : z.sklad === 0 ? 'zero' : ''), innerHTML: `${z.sklad} <small>ks</small>` })));
-    row.addEventListener('click', () => { $('#f-typ').value = ''; $('#f-mesic').value = ''; $('#f-zbozi').value = z.nazev; renderDoklady(); showTab('doklady'); window.scrollTo(0, 0); });
-    list.append(row);
+      el('div', { className: 'right' }, el('div', { className: 'num ' + (z.sklad < 0 ? 'neg' : z.sklad === 0 ? 'zero' : ''), innerHTML: `${z.sklad} <small>ks</small>` }), sipka));
+    row.setAttribute('aria-expanded', String(open));
+    const toggle = () => { if (rozbalene.has(z.nazev)) rozbalene.delete(z.nazev); else rozbalene.add(z.nazev); renderSklad(); };
+    row.addEventListener('click', toggle);
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    list.append(el('div', { className: 'item' }, row, ...(open ? [pohyby(z)] : [])));
   }
 }
 
