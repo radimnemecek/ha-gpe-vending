@@ -97,6 +97,37 @@ export async function getStock(page, machineId) {
       inMachine: true,
     });
   }
+  // „Hlídání naplnění“ obsahuje jen zboží, kterému někdo v portálu zapnul hlídání. Skutečný obsah automatu
+  // (všechny pozice) je v záložce „Zboží“ – odtud se vezme stav a kapacita, z hlídání jen kritické množství.
+  try {
+    await page.goto(new URL(`Machines/Overview/${machineId}?Panel=goods`, base()).href, { waitUntil: 'domcontentloaded' });
+    await waitForTable(page, 'Pozice');
+    await page.waitForLoadState('networkidle', { timeout: 10_000 }).catch(() => {});
+    const g = await readTable(page, 'Pozice');
+    const norm = g.headers.map((h) => h.replace(/\s+/g, ' ').trim());
+    const [gName, gState] = [norm.indexOf('Název zboží'), norm.findIndex((h) => /^Akt\b/.test(h))];
+    const goods = new Map();
+    for (const r of g.rows) {
+      const name = r[gName];
+      const m = (r[gState] || '').match(/(\d+)\s*\/\s*(\d+)/);
+      if (!name || !m) continue;
+      const x = goods.get(name) ?? { current: 0, max: 0 };
+      x.current += Number(m[1]); x.max += Number(m[2]);
+      goods.set(name, x);
+    }
+    if (goods.size) {
+      for (const i of items) if (!goods.has(i.name)) Object.assign(i, { current: null, max: null, missing: null, pct: null, inMachine: false });
+      for (const [name, { current, max }] of goods) {
+        let i = items.find((x) => x.name === name);
+        if (!i) items.push(i = { name, critical: null });
+        Object.assign(i, { current, max, missing: max - current, pct: max ? Math.round((current / max) * 100) : null, inMachine: true });
+      }
+      items.sort((a, b) => a.name.localeCompare(b.name, 'cs'));
+    } else console.log('Záložka Zboží u automatu nemá žádné pozice, beru jen hlídání naplnění.');
+  } catch (e) {
+    console.log('Záložku Zboží u automatu se nepodařilo načíst, beru jen hlídání naplnění:', e.message.split('\n')[0]);
+  }
+
   const inMachine = items.filter((i) => i.inMachine);
   const sumCur = inMachine.reduce((a, i) => a + i.current, 0);
   const sumMax = inMachine.reduce((a, i) => a + i.max, 0);

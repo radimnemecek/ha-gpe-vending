@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.4
+- Obsah automatu se čte ze záložky „Zboží“ u automatu (všechny pozice), ne jen z „Hlídání naplnění“. Dřív chybělo zboží, které nemá v portálu zapnuté hlídání (např. Hobžovy brambůrky, Alaska, Pocky, DrWitt) – ve skladu se ukazovalo „není“ a nepočítalo se do zaplnění ani do upozornění, že dochází.
+
 ## 0.11.3
 - Údaj „V automatu: není“ je zase běžným černým písmem.
 
