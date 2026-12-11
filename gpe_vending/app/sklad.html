@@ -382,6 +382,14 @@ const stockStats = (z) => [
   ['Vystačí na', z.vystaciDni != null ? dny(z.vystaciDni) : '–', z.vystaciDni != null && z.vystaciDni < 3 ? 'neg' : ''],
   ['Doporučeno', z.doporuceno > 0 ? `${z.doporuceno} ks` : 'není třeba', z.doporuceno > 0 ? 'plus' : ''],
 ];
+const vAutomatu = (z) => ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks${z.chybi > 0 ? ` · chybí ${z.chybi}` : ''}` : 'není'];
+const nakupniCena = (z) => { const c = data.platceDph ? z.prumCena : z.prumCenaSDph; return ['Nákupní cena', c != null ? kc(c) : '–']; };
+// Údaje o zboží ve Skladu a ve výběru položky dokladu.
+const skladStats = (z) => [vAutomatu(z), nakupniCena(z),
+  ['Prodejní cena', z.prodejniCena != null ? kc(z.prodejniCena) : '–'],
+  ['Marže', z.marzeKc != null ? `${kc(z.marzeKc)}${z.marzePct != null ? ` (${n1(z.marzePct)} %)` : ''}` : '–', z.marzeKc < 0 ? 'neg' : '']];
+// Údaje u řádku dokladu a v inventuře.
+const radekStats = (z, skladLabel = 'Skladem') => [[skladLabel, `${z.sklad} ks`, z.sklad < 0 ? 'neg' : ''], vAutomatu(z), nakupniCena(z)];
 const SORT_SKLAD = [['název', (z) => z.nazev, 1], ['kusů skladem', (z) => z.sklad, -1], ['kusů v automatu', (z) => z.stavAutomat, -1], ['chybí v automatu', (z) => z.chybi, -1],
   ['marže v Kč', (z) => z.marzeKc, -1], ['marže v %', (z) => z.marzePct, -1], ['nákupní cena', (z) => z.naklad, -1], ['hodnota na skladě', (z) => (z.naklad != null ? Math.max(z.sklad, 0) * z.naklad : null), -1]];
 const SORT_NAKUP = [['název', (z) => z.nazev, 1], ['koupit kusů', (z) => z.koupit, -1], ['vystačí na dní', (z) => z.vystaciDni, 1], ['prodej za den', (z) => z.prodejDen, -1], ['kusů skladem', (z) => z.sklad, 1]];
@@ -458,13 +466,7 @@ function renderSklad() {
   const rows = sorted('sklad', data.zbozi.filter((z) => match(z.nazev, q)));
   if (!rows.length) return list.append(el('div', { className: 'empty', textContent: data.zbozi.length ? 'Nic nenalezeno.' : 'Zatím tu není žádné zboží. Seznam se načte z portálu po prvním stažení dat.' }));
   for (const z of rows) {
-    const cena = data.platceDph ? z.prumCena : z.prumCenaSDph;
-    const stats = [
-      ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks${z.chybi > 0 ? ` · chybí ${z.chybi}` : ''}` : 'není'],
-      ['Nákupní cena', cena != null ? kc(cena) : '–'],
-      ['Prodejní cena', z.prodejniCena != null ? kc(z.prodejniCena) : '–'],
-      ['Marže', z.marzeKc != null ? `${kc(z.marzeKc)}${z.marzePct != null ? ` (${n1(z.marzePct)} %)` : ''}` : '–', z.marzeKc < 0 ? 'neg' : ''],
-    ];
+    const stats = skladStats(z);
     const open = rozbalene.has(z.nazev);
     const sipka = el('span', { innerHTML: '<svg class="chevron" viewBox="0 0 12 8" width="12" height="9" aria-hidden="true"><path d="M1 1.5l5 5 5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>' });
     const row = el('div', { className: 'row top link' + (open ? '' : ' sbaleno'), title: 'Zobrazit pohyby tohoto zboží', role: 'button', tabIndex: 0 },
@@ -527,7 +529,7 @@ function renderVyber() {
     const used = vyberMode === 'nakup' ? z.koupit > 0 : lines.some((l) => l.nazev === z.nazev);
     const left = el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }));
     if (vyberMode === 'nakup') left.append(statsEl(stockStats(z)));
-    else left.append(el('div', { className: 'sub', textContent: z.vAutomatu ? (z.chybi > 0 ? `V automatu chybí ${z.chybi} ks` : 'Automat je plný') : 'Není v automatu' }));
+    else left.append(statsEl(skladStats(z)));
     const right = el('div', { className: 'right' });
     if (vyberMode !== 'nakup') right.append(el('div', { className: 'num ' + (z.sklad < 0 ? 'neg' : z.sklad === 0 ? 'zero' : ''), innerHTML: `${z.sklad} <small>ks</small>` }));
     if (used) right.append(el('span', { className: 'tag ok', textContent: vyberMode === 'nakup' ? `Na seznamu ${z.koupit} ks` : 'V dokladu' }));
@@ -630,7 +632,7 @@ function renderNovy() {
       const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, placeholder: String(z.sklad), value: inv[z.nazev] ?? '' });
       inp.setAttribute('aria-label', `${z.nazev} – skutečný počet kusů`);
       inp.addEventListener('input', () => { if (inp.value === '') delete inv[z.nazev]; else inv[z.nazev] = inp.value; renderSouhrn(); });
-      list.append(el('div', { className: 'row' }, el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: `Vedeno ${z.sklad} ks` })), inp));
+      list.append(el('div', { className: 'row top' }, el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), statsEl(radekStats(z, 'Vedeno'))), inp));
     }
     if (!list.children.length) list.append(el('div', { className: 'empty', textContent: 'Nic nenalezeno.' }));
   } else {
@@ -642,8 +644,6 @@ function renderNovy() {
 // Jeden řádek příjemky/výdejky: zboží, počet kusů, u příjemky DPH a ceny.
 function lineRow(l) {
   const z = data.zbozi.find((x) => x.nazev === l.nazev) || { sklad: 0 };
-  let sub = `Skladem ${z.sklad} ks`;
-  if (typ === 'vydej' && z.vAutomatu) sub += z.chybi > 0 ? ` · v automatu chybí ${z.chybi} ks` : ' · automat je plný';
   const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, placeholder: '0', value: l.ks });
   inp.dataset.k = l.k;
   inp.setAttribute('aria-label', `${l.nazev} – počet kusů`);
@@ -683,7 +683,7 @@ function lineRow(l) {
     recalc();
   }
   inp.addEventListener('input', () => { l.ks = inp.value; recalc(); renderSouhrn(); });
-  return el('div', { className: 'row line' }, el('div', { className: 'grow' }, el('div', { className: 'name', textContent: l.nazev }), el('div', { className: 'sub', textContent: sub })), inp, del, ...(extra ? [extra] : []));
+  return el('div', { className: 'row line' }, el('div', { className: 'grow name', textContent: l.nazev }), inp, del, statsEl(radekStats(z)), ...(extra ? [extra] : []));
 }
 const focusLine = (l) => { const i = document.querySelector(`#novy-list input.qty[data-k="${l.k}"]`); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } };
 function addLine(z) {
