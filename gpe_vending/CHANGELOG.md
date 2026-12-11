@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.3
+- Údaj „V automatu: není“ je zase běžným černým písmem.
+
 ## 0.11.2
 - Údaj „V automatu“ je barevný: plný zeleně, něco chybí oranžově, vyprodáno červeně, zboží mimo automat šedě.
 

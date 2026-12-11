@@ -382,9 +382,9 @@ const stockStats = (z) => [
   ['Vystačí na', z.vystaciDni != null ? dny(z.vystaciDni) : '–', z.vystaciDni != null && z.vystaciDni < 3 ? 'neg' : ''],
   ['Doporučeno', z.doporuceno > 0 ? `${z.doporuceno} ks` : 'není třeba', z.doporuceno > 0 ? 'plus' : ''],
 ];
-// Barva říká stav na první pohled: plný zeleně, něco chybí oranžově, vyprodáno červeně, zboží mimo automat šedě.
+// Barva říká stav na první pohled: plný zeleně, něco chybí oranžově, vyprodáno červeně; „není“ zůstává běžným písmem.
 const vAutomatu = (z) => ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks${z.chybi > 0 ? ` · chybí ${z.chybi}` : ''}` : 'není',
-  !z.vAutomatu ? 'zero' : !(z.stavAutomat > 0) ? 'neg' : z.chybi > 0 ? 'minus' : 'plus'];
+  !z.vAutomatu ? '' : !(z.stavAutomat > 0) ? 'neg' : z.chybi > 0 ? 'minus' : 'plus'];
 const nakupniCena = (z) => { const c = data.platceDph ? z.prumCena : z.prumCenaSDph; return ['Nákupní cena', c != null ? kc(c) : '–']; };
 // Údaje o zboží ve Skladu a ve výběru položky dokladu.
 const skladStats = (z) => [vAutomatu(z), nakupniCena(z),
