@@ -2,6 +2,7 @@
 
 ## 0.11.1
 - Na širší obrazovce se údaje u zboží (ceny, marže…) řadí vedle sebe podle obsahu a hodnoty se nezalamují.
+- V doplněních automatu jsou počty u položek barevně: doplněno zeleně, vyndáno oranžově.
 
 ## 0.11.0
 - „Načíst teď“ a čas posledního stažení jsou nad záložkami, takže jsou po ruce všude.

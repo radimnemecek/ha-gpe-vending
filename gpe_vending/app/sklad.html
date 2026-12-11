@@ -133,6 +133,7 @@
   #doplneni-list { max-height: 44vh; overflow-y: auto; }
   .chevron { flex: 0 0 auto; color: var(--muted); transition: transform .15s; }
   .sbaleno .chevron { transform: rotate(-90deg); }
+  .kusy span { white-space: nowrap; } .kusy b { font-weight: 700; font-variant-numeric: tabular-nums; }
   .foot { border-top: 1px solid var(--line); padding: 14px var(--pad); }
 
   /* Řádek s časem posledního stažení nad záložkami */
@@ -533,14 +534,24 @@ function renderDoplneni() {
   if (!shown.length && hq) list.append(el('div', { className: 'empty', textContent: 'Žádné doplnění neodpovídá hledání.' }));
   for (const r of shown) {
     const plus = r.polozky.reduce((a, p) => a + p.doplneno, 0), minus = r.polozky.reduce((a, p) => a + p.odebrano, 0);
-    const text = r.polozky.map((p) => `${p.nazev} ${[p.doplneno ? '+' + p.doplneno : '', p.odebrano ? '−' + p.odebrano : ''].filter(Boolean).join(' ') || '0'}`).join(', ');
+    // Položky: název šedě, počet barevně (doplněno zeleně, vyndáno oranžově), ať je plus a minus vidět na první pohled.
+    const polozky = el('div', { className: 'sub kusy' });
+    r.polozky.forEach((p, i) => {
+      const kus = el('span', {}, `${p.nazev} `);
+      if (p.doplneno) kus.append(el('b', { className: 'plus', textContent: `+${p.doplneno}` }));
+      if (p.doplneno && p.odebrano) kus.append(' ');
+      if (p.odebrano) kus.append(el('b', { className: 'minus', textContent: `−${p.odebrano}` }));
+      if (!p.doplneno && !p.odebrano) kus.append('0');
+      if (i < r.polozky.length - 1) kus.append(',');
+      polozky.append(kus, ' ');
+    });
     const right = el('div', { className: 'right' });
     const nums = el('div');
     if (plus) nums.append(el('div', { className: 'num plus', innerHTML: `+${plus} <small>ks</small>` }));
     if (minus) nums.append(el('div', { className: 'num minus', innerHTML: `−${minus} <small>ks</small>` }));
     right.append(nums);
     const head = el('div', { className: 'name', textContent: `${fmtCas(r.cas)} · dávka ${r.davka}` });
-    const info = el('div', { className: 'grow' }, head, el('div', { className: 'sub', textContent: text }));
+    const info = el('div', { className: 'grow' }, head, polozky);
     let row;
     if (r.otevrene) {
       const cb = el('input', { type: 'checkbox', className: 'check', checked: vybrana.has(r.id) });
