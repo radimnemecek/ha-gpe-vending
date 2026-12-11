@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.11.0
+- „Načíst teď“ a čas posledního stažení jsou nad záložkami, takže jsou po ruce všude.
+- Řazení seznamů (podle čeho + vzestupně/sestupně): zboží ve skladu (kusy, automat, marže, cena, hodnota), doklady,
+  nákupní seznam, inventura i výběr zboží. Volba se pamatuje.
+- Příjemka a výdejka se skládají po položkách tlačítkem „Přidat položku“; v příjemce může být stejné zboží víckrát,
+  každé s jinou cenou. Inventura dál ukazuje celý seznam.
+- Nákupní seznam je nově výslovný seznam: položky se přidávají ručně, nebo ho jde nechat navrhnout podle prodejů
+  na zvolený počet dní. Dřívější ruční „0 = nekupovat“ se zahodí; senzor nákupu ukazuje jen to, co je na seznamu.
+- Údaje u zboží (skladem, v automatu, prodej za den, vystačí na, doporučeno, ceny, marže) jsou přehledně
+  jako popisek s hodnotou místo jedné řádky textu.
+- Oprava: datum a poznámka v dokladu se na telefonu nepřekrývají.
+
 ## 0.10.0
 - Sklad bere seznam zboží z katalogu na portálu (Zboží → Katalog zboží), ne jen z toho, co je právě ve spirálách.
   Katalog se stahuje jednou denně a při „Načíst teď“. Zboží se dál páruje podle názvu – portál u skladu automatu,

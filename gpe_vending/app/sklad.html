@@ -30,7 +30,9 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); margin-bottom: 12px; overflow: hidden; }
   .head { display: flex; align-items: center; gap: 12px; padding: 14px var(--pad); }
   .title { font-size: 15px; font-weight: 700; }
-  .tools { padding: 0 var(--pad) 14px; }
+  .tools { padding: 0 var(--pad) 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .tools > input[type=search] { flex: 1 1 220px; }
+  .tools > .sort { flex: 1 1 200px; }
   .pad { padding: var(--pad); }
   .head + .pad { padding-top: 0; }
   .list { border-top: 1px solid var(--line); }
@@ -68,6 +70,11 @@
   select.sel, .extra select { appearance: none; -webkit-appearance: none; padding-right: 32px; background-repeat: no-repeat; background-position: right 12px center; background-size: 12px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23888' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
   input.qty { width: 88px; flex: 0 0 auto; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
   .cols { display: flex; gap: 10px; align-items: flex-end; } .cols > * { flex: 1; min-width: 0; }
+  /* Datum a poznámka: na telefonu pod sebou (pole s datem má v iOS vlastní šířku a přetékalo). */
+  .pair { display: grid; grid-template-columns: 1fr; gap: 12px; }
+  @media (min-width: 520px) { .pair { grid-template-columns: 180px 1fr; } }
+  input[type=date] { appearance: none; -webkit-appearance: none; display: block; min-width: 0; text-align: left; }
+  input[type=date]::-webkit-date-and-time-value { text-align: left; }
   .field { margin-bottom: 12px; }
   .filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .filters > :last-child { grid-column: 1 / -1; }
@@ -128,6 +135,27 @@
   .sbaleno .chevron { transform: rotate(-90deg); }
   .foot { border-top: 1px solid var(--line); padding: 14px var(--pad); }
 
+  /* Řádek s časem posledního stažení nad záložkami */
+  .sync { display: flex; align-items: center; gap: 12px; padding: 0 4px 10px; }
+  /* Řazení: výběr + směr */
+  .sort { display: flex; gap: 8px; }
+  .sort select { flex: 1; min-width: 0; }
+  .sort .dir { width: var(--h); padding: 0; font-size: 17px; }
+  /* Údaje pod názvem zboží: popisek nad hodnotou */
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px 12px; margin-top: 8px; }
+  .line > .stats { flex: 0 0 100%; margin-top: 0; }
+  .stats div { font-size: 12px; line-height: 1.35; color: var(--muted); }
+  .stats b { display: block; font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stats b.neg { color: var(--bad); } .stats b.plus { color: var(--ok); }
+  .iconbtn { flex: 0 0 auto; width: 32px; height: 32px; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+  .iconbtn:hover { background: color-mix(in srgb, var(--muted) 14%, transparent); color: var(--text); }
+  .line { flex-wrap: wrap; }
+  /* Výběr zboží */
+  dialog { border: 1px solid var(--line); border-radius: var(--r-card); padding: 0; background: var(--card); color: var(--text); width: min(100vw - 16px, 640px); max-width: none; height: min(100dvh - 16px, 760px); max-height: none; }
+  dialog[open] { display: flex; flex-direction: column; }
+  dialog::backdrop { background: rgba(0,0,0,.55); }
+  dialog .list { flex: 1; overflow-y: auto; }
+
   /* Spodní lišta formuláře */
   .bar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
   .bar > div { max-width: 736px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
@@ -135,6 +163,7 @@
 </head>
 <body>
 <main>
+  <div class="sync"><div class="sub grow" id="sync-info">Data z automatu</div><button class="btn small" id="sync">Načíst teď</button></div>
   <nav>
     <button data-tab="sklad" class="on">Sklad</button>
     <button data-tab="novy">Nový doklad</button>
@@ -145,7 +174,7 @@
 
   <section id="tab-sklad">
     <div class="card">
-      <div class="head"><div class="grow"><div class="title">Hodnota zboží</div><div class="sub" id="sync-info">Zboží z automatu</div></div><button class="btn small" id="sync">Načíst teď</button></div>
+      <div class="head"><div class="title">Hodnota zboží</div></div>
       <div class="pad">
       <div class="vals">
         <div><div class="sub">Hodnota skladu</div><div class="big" id="hodnota">–</div></div>
@@ -157,7 +186,7 @@
     </div>
     <div class="card">
       <div class="head"><div class="title grow">Zboží ve skladu</div><a class="btn small" href="export/sklad.xlsx">Export do Excelu</a></div>
-      <div class="tools"><input id="hledat-sklad" type="search" placeholder="Hledat zboží"></div>
+      <div class="tools" id="sklad-nastroje"><input id="hledat-sklad" type="search" placeholder="Hledat zboží"></div>
       <div class="list" id="sklad-list"></div>
     </div>
     <div class="card">
@@ -202,7 +231,7 @@
         <label for="duvod">Důvod výdeje</label>
         <select id="duvod" class="sel"></select>
       </div>
-      <div class="cols">
+      <div class="pair">
         <div><label for="datum">Datum</label><input id="datum" type="date"></div>
         <div><label for="poznamka">Poznámka (nepovinná)</label><input id="poznamka" maxlength="200"></div>
       </div>
@@ -210,8 +239,9 @@
     </div>
     <div class="card">
       <div class="head"><div class="title grow">Položky dokladu</div><label class="btn small" id="import-wrap">Načíst ze souboru<input type="file" id="import" accept=".csv,text/csv,text/plain" hidden></label></div>
-      <div class="tools"><input id="hledat-novy" type="search" placeholder="Hledat zboží"></div>
+      <div class="tools" id="novy-nastroje"><input id="hledat-novy" type="search" placeholder="Hledat zboží"></div>
       <div class="list" id="novy-list"></div>
+      <div class="foot" id="novy-pridat-wrap"><button class="btn wide" id="novy-pridat" style="width:100%">Přidat položku</button></div>
     </div>
     <div class="bar"><div>
       <div class="grow sub" id="souhrn"></div>
@@ -222,18 +252,20 @@
 
   <section id="tab-nakup" hidden>
     <div class="card">
-      <div class="head"><div class="title grow">Nákupní seznam</div><a class="btn small" href="export/nakup.xlsx">Export do Excelu</a></div>
+      <div class="head"><div class="grow"><div class="title">Nákupní seznam</div><div class="sub" id="nakup-souhrn"></div></div><a class="btn small" id="nakup-export" href="export/nakup.xlsx">Export do Excelu</a></div>
+      <div class="tools" id="nakup-nastroje"></div>
+      <div class="list" id="nakup-list"></div>
+      <div class="foot actions"><button class="btn wide" id="nakup-pridat">Přidat položku</button><button class="btn danger" id="nakup-smazat">Smazat seznam</button></div>
+    </div>
+    <div class="card">
+      <div class="head"><div class="grow"><div class="title">Navrhnout seznam podle prodejů</div><div class="sub" id="nakup-info"></div></div></div>
       <div class="pad">
         <div class="cols">
           <div><label for="cil-dni">Chci mít zásobu na (dní)</label><input id="cil-dni" type="number" inputmode="numeric" min="1" max="180" step="1"></div>
-          <button class="btn" id="cil-ulozit" style="flex:0 0 auto">Přepočítat</button>
+          <button class="btn primary" id="nakup-navrhnout" style="flex:0 0 auto">Navrhnout</button>
         </div>
-        <div class="sub" id="nakup-info" style="margin-top:10px"></div>
       </div>
-      <div class="list" id="nakup-list"></div>
-      <label class="row" for="nakup-vse"><span class="grow">Zobrazit i zboží, které není třeba kupovat</span><input type="checkbox" role="switch" class="switch" id="nakup-vse"></label>
     </div>
-    <p class="center"><button class="btn" id="nakup-reset" hidden>Zrušit vlastní počty a řídit se výpočtem</button></p>
   </section>
 
   <section id="tab-doklady" hidden>
@@ -244,32 +276,41 @@
       <div><label for="f-mesic">Měsíc</label><select id="f-mesic" class="sel"></select></div>
       <div><label for="f-zbozi">Zboží</label><input id="f-zbozi" type="search" placeholder="Všechno zboží"></div>
     </div>
+      <div class="tools" id="doklady-nastroje"></div>
       <div class="list" id="doklady-list"></div>
     </div>
   </section>
+  <dialog id="vyber" aria-labelledby="vyber-titul">
+    <div class="head"><div class="title grow" id="vyber-titul">Přidat položku</div><button class="btn small" id="vyber-zavrit">Zavřít</button></div>
+    <div class="tools" id="vyber-nastroje"><input id="vyber-hledat" type="search" placeholder="Hledat zboží"></div>
+    <div class="list" id="vyber-list"></div>
+  </dialog>
 </main>
 <script>
 const $ = (s) => document.querySelector(s);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
 const LABEL = { prijem: 'Příjemka', vydej: 'Výdejka', inventura: 'Inventura' };
 const HINT = {
-  prijem: 'Zboží, které přibylo do skladu (nákup). Vyplň počet kusů jen u toho, co přišlo. Ceny jsou nepovinné: vyplň kterékoli jedno cenové pole a ostatní se dopočítají. Řádek bez ceny se do průměrné nákupní ceny nepočítá.',
-  vydej: 'Zboží, které ze skladu ubylo: přesun do automatu, odpis nebo vratka. Vyplň počet kusů jen u toho, co ubylo.',
+  prijem: 'Zboží, které přibylo do skladu (nákup). Přidej položky a u každé napiš počet kusů. Ceny jsou nepovinné: vyplň kterékoli jedno cenové pole a ostatní se dopočítají. Stejné zboží můžeš přidat víckrát, každé s jinou cenou. Řádek bez ceny se do průměrné nákupní ceny nepočítá.',
+  vydej: 'Zboží, které ze skladu ubylo: přesun do automatu, odpis nebo vratka. Přidej položky a u každé napiš počet kusů.',
   inventura: 'Přepočítání skladu. U zboží, které jsi spočítal, napiš skutečný počet kusů – rozdíl se zapíše sám. Prázdná pole se nemění.',
 };
 let data = { zbozi: [], doklady: [] };
-let typ = 'prijem', qty = {}, cena = {}, dph = {}, src = {}, nahrazuje = null;
+let typ = 'prijem', nahrazuje = null;
+// lines = řádky příjemky/výdejky (v příjemce může být stejné zboží víckrát, každé s jinou cenou); inv = skutečné počty pro inventuru.
+let lines = [], inv = {}, lineSeq = 0;
+const newLine = (nazev, ks = '', extra = {}) => ({ k: ++lineSeq, nazev, ks: String(ks), dph: '', src: null, ...extra });
 // koncept = doklad předvyplněný z vybraných doplnění automatu; vybrana = zaškrtnutá doplnění.
 let koncept = null;
 const vybrana = new Set();
 const PRICE_FIELDS = [['kb', 'Cena za kus bez DPH'], ['ks', 'Cena za kus s DPH'], ['cb', 'Celkem bez DPH'], ['cs', 'Celkem s DPH']];
 const fmtNum = (n) => (Math.round(n * 100) / 100).toFixed(2).replace('.', ',');
-// Cena za kus bez DPH spočítaná z pole, které bylo vyplněno naposledy.
-function unitPrice(n) {
-  const v = parseNum(src[n]?.hodnota), q = Number(qty[n]) || 0;
-  const r = dph[n] === '' || dph[n] == null ? null : Number(dph[n]);
+// Cena za kus bez DPH spočítaná z pole, které bylo na řádku vyplněno naposledy.
+function unitPrice(l) {
+  const v = parseNum(l.src?.hodnota), q = Number(l.ks) || 0;
+  const r = l.dph === '' || l.dph == null ? null : Number(l.dph);
   if (v == null || v < 0) return null;
-  switch (src[n].pole) {
+  switch (l.src.pole) {
     case 'kb': return v;
     case 'ks': return r == null ? null : v / (1 + r / 100);
     case 'cb': return q > 0 ? v / q : null;
@@ -302,6 +343,50 @@ function showTab(t) {
 const match = (name, q) => name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').includes(q.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
 
 const fmtTime = (iso) => { const d = new Date(iso); const same = d.toDateString() === new Date().toDateString(); return (same ? 'dnes ' : `${d.getDate()}. ${d.getMonth() + 1}. `) + d.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' }); };
+// Řazení seznamů: výběr „podle čeho“ + směr; volba se pamatuje v prohlížeči. Prázdné hodnoty jsou vždy na konci.
+const SORT = {};
+function sortCtl(host, key, opts, onChange) {
+  let saved = null; try { saved = JSON.parse(localStorage.getItem('razeni-' + key)); } catch {}
+  const st = SORT[key] = { i: saved && saved.i < opts.length ? saved.i : 0, dir: saved?.dir === -1 || saved?.dir === 1 ? saved.dir : opts[0][2] ?? 1, opts };
+  const sel = el('select', { className: 'sel' }, ...opts.map(([l], i) => el('option', { value: String(i), textContent: `Řadit: ${l}` })));
+  sel.value = String(st.i); sel.setAttribute('aria-label', 'Řadit podle');
+  const dir = el('button', { className: 'btn dir', type: 'button' });
+  const paint = () => { dir.textContent = st.dir > 0 ? '↑' : '↓'; dir.title = st.dir > 0 ? 'Vzestupně (od nejmenšího) – klikni pro obrácení' : 'Sestupně (od největšího) – klikni pro obrácení'; dir.setAttribute('aria-label', st.dir > 0 ? 'Řazeno vzestupně' : 'Řazeno sestupně'); };
+  const done = () => { paint(); localStorage.setItem('razeni-' + key, JSON.stringify({ i: st.i, dir: st.dir })); onChange(); };
+  sel.addEventListener('change', () => { st.i = Number(sel.value); st.dir = opts[st.i][2] ?? 1; done(); });
+  dir.addEventListener('click', () => { st.dir = -st.dir; done(); });
+  paint();
+  const box = el('div', { className: 'sort' }, sel, dir);
+  host.querySelector('.sort')?.remove(); host.append(box);
+  return box;
+}
+function sorted(key, rows) {
+  const st = SORT[key]; if (!st) return rows;
+  const f = st.opts[st.i][1], tie = (a, b) => String(a.nazev ?? a.id).localeCompare(String(b.nazev ?? b.id), 'cs');
+  return [...rows].sort((a, b) => {
+    const x = f(a), y = f(b);
+    if (x == null || y == null) return x == null && y == null ? tie(a, b) : x == null ? 1 : -1;
+    return (typeof x === 'string' ? x.localeCompare(y, 'cs') : x - y) * st.dir || tie(a, b);
+  });
+}
+const n1 = (n) => String(n).replace('.', ',');
+const dny = (v) => `${n1(v)} ${!Number.isInteger(v) ? 'dne' : v === 1 ? 'den' : v >= 2 && v <= 4 ? 'dny' : 'dní'}`;
+const statsEl = (pairs) => el('div', { className: 'stats' }, ...pairs.filter(([, v]) => v !== '–').map(([k, v, cls]) => el('div', {}, k, el('b', { className: cls || '', textContent: v }))));
+const stockStats = (z) => [
+  ['Skladem', `${z.sklad} ks`, z.sklad < 0 ? 'neg' : ''],
+  ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks` : 'není'],
+  ['Prodej za den', z.prodejDen > 0 ? `${n1(z.prodejDen)} ks` : '–'],
+  ['Vystačí na', z.vystaciDni != null ? dny(z.vystaciDni) : '–', z.vystaciDni != null && z.vystaciDni < 3 ? 'neg' : ''],
+  ['Doporučeno', z.doporuceno > 0 ? `${z.doporuceno} ks` : 'není třeba', z.doporuceno > 0 ? 'plus' : ''],
+];
+const SORT_SKLAD = [['název', (z) => z.nazev, 1], ['kusů skladem', (z) => z.sklad, -1], ['kusů v automatu', (z) => z.stavAutomat, -1], ['chybí v automatu', (z) => z.chybi, -1],
+  ['marže v Kč', (z) => z.marzeKc, -1], ['marže v %', (z) => z.marzePct, -1], ['nákupní cena', (z) => z.naklad, -1], ['hodnota na skladě', (z) => (z.naklad != null ? Math.max(z.sklad, 0) * z.naklad : null), -1]];
+const SORT_NAKUP = [['název', (z) => z.nazev, 1], ['koupit kusů', (z) => z.koupit, -1], ['vystačí na dní', (z) => z.vystaciDni, 1], ['prodej za den', (z) => z.prodejDen, -1], ['kusů skladem', (z) => z.sklad, 1]];
+const SORT_VYBER = { doklad: [['název', (z) => z.nazev, 1], ['kusů skladem', (z) => z.sklad, -1], ['chybí v automatu', (z) => z.chybi, -1]],
+  nakup: [['název', (z) => z.nazev, 1], ['doporučeno koupit', (z) => z.doporuceno, -1], ['vystačí na dní', (z) => z.vystaciDni, 1], ['prodej za den', (z) => z.prodejDen, -1], ['kusů skladem', (z) => z.sklad, 1]] };
+const SORT_DOKLADY = [['datum', (d) => `${d.datum} ${d.vytvoreno ?? d.id}`, -1], ['počet kusů', (d) => Math.abs(d.polozky.reduce((a, p) => a + p.ks, 0)), -1], ['typ dokladu', (d) => LABEL[d.typ], 1]];
+const ICON_X = '<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><path d="M1.5 1.5l9 9m0-9l-9 9" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+
 let syncing = false;
 function renderSync() {
   const st = data.stahovani || {};
@@ -309,7 +394,7 @@ function renderSync() {
   $('#sync').textContent = syncing ? 'Načítám…' : 'Načíst teď';
   $('#sync-info').textContent = syncing ? 'Stahuji data z automatu, trvá to asi půl minuty.'
     : st.chyba ? `Poslední stažení se nepovedlo: ${st.chyba}`
-    : data.automatStazeno ? `Zboží a stav automatu načteny ${fmtTime(data.automatStazeno)}.` : 'Zboží z automatu ještě nebylo načteno.';
+    : data.automatStazeno ? `Data z automatu načtena ${fmtTime(data.automatStazeno)}` : 'Data z automatu ještě nebyla načtena';
 }
 async function syncNow() {
   if (syncing) return;
@@ -339,21 +424,18 @@ function renderSklad() {
   $('#hodnota-info').textContent = `${data.platceDph ? 'Bez DPH' : 'S DPH'}, podle průměrných nákupních cen. Cenu má ${priced} z ${inStock} druhů zboží ve skladu a ${pricedM} z ${inMachine.length} v automatu; zboží bez ceny se nepočítá.`;
   const q = $('#hledat-sklad').value.trim();
   const list = $('#sklad-list'); list.replaceChildren();
-  const rows = data.zbozi.filter((z) => match(z.nazev, q));
-  if (!rows.length) return list.append(el('div', { className: 'empty', textContent: data.zbozi.length ? 'Nic nenalezeno.' : 'Zatím tu není žádné zboží. Seznam se načte z automatu po prvním stažení dat.' }));
+  const rows = sorted('sklad', data.zbozi.filter((z) => match(z.nazev, q)));
+  if (!rows.length) return list.append(el('div', { className: 'empty', textContent: data.zbozi.length ? 'Nic nenalezeno.' : 'Zatím tu není žádné zboží. Seznam se načte z portálu po prvním stažení dat.' }));
   for (const z of rows) {
-    const sub = z.vAutomatu ? (z.chybi > 0 ? `V automatu chybí ${z.chybi} ks` : 'Automat je plný') : 'Není v automatu';
-    const lines = [sub];
-    if (z.prumCena != null) lines.push(data.platceDph ? `Průměrná nákupní cena ${kc(z.prumCena)} bez DPH · DPH ${z.posledniDph != null ? z.posledniDph + ' %' : 'neuvedeno'}`
-      : `Průměrná nákupní cena ${kc(z.prumCenaSDph)} s DPH${z.posledniDph != null ? ` (${z.posledniDph} %)` : ' (sazba neuvedena)'}`);
-    if (z.prodejniCena != null) {
-      let t = `Prodejní cena ${kc(z.prodejniCena)}`;
-      if (z.marzeKc != null) t += ` · marže ${kc(z.marzeKc)}${z.marzePct != null ? ` (${String(z.marzePct).replace('.', ',')} %)` : ''}`;
-      else if (z.prumCena != null && data.platceDph) t += ' · pro marži doplň v příjemce DPH';
-      lines.push(t);
-    }
-    const row = el('div', { className: 'row link', title: 'Zobrazit pohyby tohoto zboží' },
-      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), ...lines.map((t) => el('div', { className: 'sub', textContent: t }))),
+    const cena = data.platceDph ? z.prumCena : z.prumCenaSDph;
+    const stats = [
+      ['V automatu', z.vAutomatu ? `${z.stavAutomat ?? 0} ks${z.chybi > 0 ? `, chybí ${z.chybi}` : ''}` : 'není'],
+      ['Nákupní cena', cena != null ? kc(cena) : '–'],
+      ['Prodejní cena', z.prodejniCena != null ? kc(z.prodejniCena) : '–'],
+      ['Marže', z.marzeKc != null ? `${kc(z.marzeKc)}${z.marzePct != null ? ` (${n1(z.marzePct)} %)` : ''}` : '–', z.marzeKc < 0 ? 'neg' : ''],
+    ];
+    const row = el('div', { className: 'row top link', title: 'Zobrazit pohyby tohoto zboží' },
+      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), statsEl(stats)),
       el('div', { className: 'right' }, el('div', { className: 'num ' + (z.sklad < 0 ? 'neg' : z.sklad === 0 ? 'zero' : ''), innerHTML: `${z.sklad} <small>ks</small>` })));
     row.addEventListener('click', () => { $('#f-typ').value = ''; $('#f-mesic').value = ''; $('#f-zbozi').value = z.nazev; renderDoklady(); showTab('doklady'); window.scrollTo(0, 0); });
     list.append(row);
@@ -362,30 +444,63 @@ function renderSklad() {
 
 function renderNakup() {
   if (document.activeElement !== $('#cil-dni')) $('#cil-dni').value = data.cilDni ?? 14;
-  $('#nakup-info').textContent = `Počítáno z: ${data.zakladProdeju || 'zatím nejsou žádné prodeje'}. Do zásoby se počítá sklad i to, co je právě v automatu. Do pole vpravo si můžeš napsat vlastní počet; prázdné pole znamená výpočet systému, 0 znamená nekupovat.`;
-  const all = $('#nakup-vse').checked;
-  const rows = data.zbozi.filter((z) => z.vAutomatu || z.sklad > 0 || z.vlastni != null).filter((z) => all || z.doporuceno > 0 || z.vlastni != null)
-    .sort((a, b) => (b.koupit > 0) - (a.koupit > 0) || (a.vystaciDni ?? 1e9) - (b.vystaciDni ?? 1e9) || a.nazev.localeCompare(b.nazev, 'cs'));
+  $('#nakup-info').textContent = `Počítá se z: ${data.zakladProdeju || 'zatím nejsou žádné prodeje'}. Do zásoby se bere sklad i to, co je právě v automatu.`;
+  const items = sorted('nakup', data.zbozi.filter((z) => z.koupit > 0));
+  const souhrn = () => { const it = data.zbozi.filter((z) => z.koupit > 0); $('#nakup-souhrn').textContent = it.length ? `${it.length} ${it.length === 1 ? 'druh' : it.length < 5 ? 'druhy' : 'druhů'} zboží, ${it.reduce((a, z) => a + z.koupit, 0)} ks` : 'Seznam je prázdný'; };
+  souhrn();
+  $('#nakup-nastroje').hidden = items.length < 2;
+  $('#nakup-export').hidden = $('#nakup-smazat').hidden = !items.length;
   const list = $('#nakup-list'); list.replaceChildren();
-  if (!rows.length) return list.append(el('div', { className: 'empty', textContent: data.zbozi.length ? `Není třeba nic kupovat – zásoba vystačí na ${data.cilDni} dní.` : 'Zatím tu není žádné zboží.' }));
-  const n1 = (n) => String(n).replace('.', ',');
-  for (const z of rows) {
-    const parts = [z.prodejDen > 0 ? `Prodá se asi ${n1(z.prodejDen)} ks za den` : 'Zatím se neprodává', `skladem ${z.sklad}`, `v automatu ${z.stavAutomat ?? 0}`];
-    if (z.vystaciDni != null) parts.push(`vystačí na ${n1(z.vystaciDni)} dne`);
-    const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, placeholder: String(z.doporuceno), value: z.vlastni ?? '' });
-    inp.setAttribute('aria-label', `${z.nazev} – kolik koupím`);
-    inp.addEventListener('change', async () => {
-      try { await api('api/nakup', { nazev: z.nazev, ks: inp.value === '' ? null : Number(inp.value) }); data = await api('api/stav'); renderNakup(); }
-      catch (e) { flash(e.message, false); }
-    });
-    const calc = `Výpočet systému: ${z.doporuceno > 0 ? z.doporuceno + ' ks' : 'není třeba'}`;
-    parts.push(calc);
-    const tag = z.vlastni != null ? el('span', { className: 'tag' + (z.vlastni > 0 ? ' ok' : ''), textContent: z.vlastni > 0 ? `Koupím ${z.vlastni} ks` : 'Nekupuji' }) : z.doporuceno > 0 ? el('span', { className: 'tag ok', textContent: `Koupit ${z.doporuceno} ks` }) : null;
-    list.append(el('div', { className: 'row' + (z.koupit > 0 ? '' : ' off') },
-      el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: parts.join(' · ') }), ...(tag ? [el('div', { style: 'margin-top:6px' }, tag)] : [])),
-      inp));
+  if (!items.length) return list.append(el('div', { className: 'empty', textContent: 'Přidej zboží ručně, nebo si nech seznam navrhnout podle prodejů.' }));
+  const zmena = async (z, ks) => {
+    try {
+      await api('api/nakup', { nazev: z.nazev, ks });
+      if (ks > 0) { z.koupit = ks; souhrn(); } // bez překreslení, ať seznam při psaní neskáče
+      else { data = await api('api/stav'); renderNakup(); }
+    } catch (e) { flash(e.message, false); }
+  };
+  for (const z of items) {
+    const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, value: z.koupit });
+    inp.dataset.nazev = z.nazev;
+    inp.setAttribute('aria-label', `${z.nazev} – kolik koupit`);
+    inp.addEventListener('change', () => zmena(z, inp.value === '' ? 0 : Number(inp.value)));
+    const del = el('button', { className: 'iconbtn', type: 'button', innerHTML: ICON_X, title: 'Odebrat ze seznamu' });
+    del.setAttribute('aria-label', `Odebrat ${z.nazev} ze seznamu`);
+    del.addEventListener('click', () => zmena(z, 0));
+    list.append(el('div', { className: 'row line' }, el('div', { className: 'grow name', textContent: z.nazev }), inp, del, statsEl(stockStats(z))));
   }
-  $('#nakup-reset').hidden = !data.zbozi.some((z) => z.vlastni != null);
+}
+
+// ---------- výběr zboží (přidání položky do dokladu nebo do nákupního seznamu) ----------
+let vyberMode = 'doklad', vyberCb = null;
+function openVyber(mode, cb) {
+  vyberMode = mode; vyberCb = cb;
+  $('#vyber-titul').textContent = mode === 'nakup' ? 'Přidat do nákupního seznamu' : `Přidat položku – ${LABEL[typ].toLowerCase()}`;
+  $('#vyber-hledat').value = '';
+  sortCtl($('#vyber-nastroje'), 'vyber-' + mode, SORT_VYBER[mode], renderVyber);
+  renderVyber();
+  $('#vyber').showModal();
+  $('#vyber-list').scrollTop = 0;
+}
+function renderVyber() {
+  const q = $('#vyber-hledat').value.trim();
+  const list = $('#vyber-list'); list.replaceChildren();
+  const rows = sorted('vyber-' + vyberMode, data.zbozi.filter((z) => match(z.nazev, q)));
+  if (!rows.length) return list.append(el('div', { className: 'empty', textContent: 'Nic nenalezeno.' }));
+  for (const z of rows) {
+    const used = vyberMode === 'nakup' ? z.koupit > 0 : lines.some((l) => l.nazev === z.nazev);
+    const left = el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }));
+    if (vyberMode === 'nakup') left.append(statsEl(stockStats(z)));
+    else left.append(el('div', { className: 'sub', textContent: z.vAutomatu ? (z.chybi > 0 ? `V automatu chybí ${z.chybi} ks` : 'Automat je plný') : 'Není v automatu' }));
+    const right = el('div', { className: 'right' });
+    if (vyberMode !== 'nakup') right.append(el('div', { className: 'num ' + (z.sklad < 0 ? 'neg' : z.sklad === 0 ? 'zero' : ''), innerHTML: `${z.sklad} <small>ks</small>` }));
+    if (used) right.append(el('span', { className: 'tag ok', textContent: vyberMode === 'nakup' ? `Na seznamu ${z.koupit} ks` : 'V dokladu' }));
+    const row = el('div', { className: 'row top link', role: 'button', tabIndex: 0 }, left, right);
+    const pick = () => { const cb = vyberCb; $('#vyber').close(); cb?.(z); };
+    row.addEventListener('click', pick);
+    row.addEventListener('keydown', (e) => { if (e.key === 'Enter') pick(); });
+    list.append(row);
+  }
 }
 
 const fmtCas = (s) => `${+s.slice(8, 10)}. ${+s.slice(5, 7)}. ${s.slice(11, 16)}`;
@@ -459,62 +574,84 @@ function renderNovy() {
   if (!$('#duvod').options.length) $('#duvod').replaceChildren(...Object.entries(data.duvody || { automat: 'Do automatu' }).map(([value, textContent]) => el('option', { value, textContent })));
   $('#dodavatele').replaceChildren(...(data.dodavatele || []).map((d) => el('option', { value: d })));
   if (nahrazuje) $('#oprava').textContent = `Opravuješ doklad ${nahrazuje}. Po uložení se původní doklad stornuje a nahradí tímto.`;
-  const q = $('#hledat-novy').value.trim();
+  const inventura = typ === 'inventura';
+  $('#novy-nastroje').hidden = !inventura;
+  $('#novy-pridat-wrap').hidden = inventura;
   const list = $('#novy-list'); list.replaceChildren();
-  for (const z of data.zbozi.filter((z) => match(z.nazev, q))) {
-    let sub = `Skladem ${z.sklad} ks`;
-    if (typ === 'vydej' && z.vAutomatu) sub += z.chybi > 0 ? ` · v automatu chybí ${z.chybi} ks` : ' · automat je plný';
-    const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, placeholder: typ === 'inventura' ? String(z.sklad) : '0', value: qty[z.nazev] ?? '' });
-    inp.setAttribute('aria-label', `${z.nazev} – počet kusů`);
-    const left = el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: sub }));
-    let extra = null;
-    let recalc = () => {};
-    if (typ === 'prijem') {
-      const n = z.nazev;
-      const vat = el('select', {}, el('option', { value: '', textContent: 'neuvedeno' }), ...[0, 12, 21].map((r) => el('option', { value: String(r), textContent: `${r} %` })));
-      vat.id = `f-dph-${list.children.length}`;
-      vat.setAttribute('aria-label', `${n} – sazba DPH`);
-      if (dph[n] == null && qty[n] == null && z.posledniDph != null) dph[n] = String(z.posledniDph);
-      if (dph[n] && ![0, 12, 21].includes(Number(dph[n]))) vat.append(el('option', { value: dph[n], textContent: `${dph[n]} %` }));
-      vat.value = dph[n] ?? '';
-      const fields = {};
-      const cells = PRICE_FIELDS.map(([key, label]) => {
-        const f = el('input', { type: 'text', inputMode: 'decimal', id: `f-${key}-${list.children.length}` });
-        f.setAttribute('aria-label', `${n} – ${label}`);
-        f.addEventListener('input', () => { src[n] = { pole: key, hodnota: f.value }; recalc(); renderSouhrn(); });
-        fields[key] = f;
-        return el('div', {}, el('label', { htmlFor: f.id, textContent: label }), f);
-      });
-      // Jedno pole je „zdroj“ (to, které jsi vyplnil naposledy); ostatní se z něj dopočítají.
-      recalc = () => {
-        const r = dph[n] === '' || dph[n] == null ? null : Number(dph[n]);
-        const u = unitPrice(n);
-        if (u == null) delete cena[n]; else cena[n] = u;
-        const q = Number(qty[n]) || 0;
-        const vals = { kb: u, ks: u == null || r == null ? null : u * (1 + r / 100), cb: u == null ? null : u * q, cs: u == null || r == null ? null : u * q * (1 + r / 100) };
-        for (const [key] of PRICE_FIELDS) {
-          const f = fields[key];
-          f.disabled = r == null && (key === 'ks' || key === 'cs');
-          f.placeholder = f.disabled ? 'zvol DPH' : key === 'kb' && z.posledniCena != null ? `minule ${fmtNum(z.posledniCena)}` : '';
-          if (src[n]?.pole === key && !f.disabled) { if (f.value !== src[n].hodnota) f.value = src[n].hodnota; }
-          else f.value = vals[key] == null ? '' : fmtNum(vals[key]);
-        }
-      };
-      vat.addEventListener('change', () => { dph[n] = vat.value; recalc(); renderSouhrn(); });
-      extra = el('div', { className: 'extra', hidden: !(Number(qty[n]) > 0) }, el('div', {}, el('label', { htmlFor: vat.id, textContent: 'Sazba DPH' }), vat), ...cells);
-      recalc();
+  if (inventura) {
+    const q = $('#hledat-novy').value.trim();
+    for (const z of sorted('inventura', data.zbozi.filter((z) => match(z.nazev, q)))) {
+      const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, placeholder: String(z.sklad), value: inv[z.nazev] ?? '' });
+      inp.setAttribute('aria-label', `${z.nazev} – skutečný počet kusů`);
+      inp.addEventListener('input', () => { if (inp.value === '') delete inv[z.nazev]; else inv[z.nazev] = inp.value; renderSouhrn(); });
+      list.append(el('div', { className: 'row' }, el('div', { className: 'grow' }, el('div', { className: 'name', textContent: z.nazev }), el('div', { className: 'sub', textContent: `Vedeno ${z.sklad} ks` })), inp));
     }
-    inp.addEventListener('input', () => { if (inp.value === '') delete qty[z.nazev]; else qty[z.nazev] = inp.value; if (extra) extra.hidden = !(Number(inp.value) > 0); recalc(); renderSouhrn(); });
-    list.append(el('div', { className: 'row', style: 'flex-wrap:wrap' }, left, inp, ...(extra ? [extra] : [])));
+    if (!list.children.length) list.append(el('div', { className: 'empty', textContent: 'Nic nenalezeno.' }));
+  } else {
+    if (!lines.length) list.append(el('div', { className: 'empty', textContent: 'Doklad zatím nemá žádnou položku.' }));
+    for (const l of lines) list.append(lineRow(l));
   }
-  if (!list.children.length) list.append(el('div', { className: 'empty', textContent: 'Nic nenalezeno.' }));
   renderSouhrn();
 }
+// Jeden řádek příjemky/výdejky: zboží, počet kusů, u příjemky DPH a ceny.
+function lineRow(l) {
+  const z = data.zbozi.find((x) => x.nazev === l.nazev) || { sklad: 0 };
+  let sub = `Skladem ${z.sklad} ks`;
+  if (typ === 'vydej' && z.vAutomatu) sub += z.chybi > 0 ? ` · v automatu chybí ${z.chybi} ks` : ' · automat je plný';
+  const inp = el('input', { className: 'qty', type: 'number', inputMode: 'numeric', min: 0, step: 1, placeholder: '0', value: l.ks });
+  inp.dataset.k = l.k;
+  inp.setAttribute('aria-label', `${l.nazev} – počet kusů`);
+  const del = el('button', { className: 'iconbtn', type: 'button', innerHTML: ICON_X, title: 'Odebrat položku' });
+  del.setAttribute('aria-label', `Odebrat ${l.nazev} z dokladu`);
+  del.addEventListener('click', () => { lines = lines.filter((x) => x !== l); renderNovy(); });
+  let extra = null, recalc = () => {};
+  if (typ === 'prijem') {
+    const vat = el('select', {}, el('option', { value: '', textContent: 'neuvedeno' }), ...[0, 12, 21].map((r) => el('option', { value: String(r), textContent: `${r} %` })));
+    vat.id = `f-dph-${l.k}`;
+    vat.setAttribute('aria-label', `${l.nazev} – sazba DPH`);
+    if (l.dph && ![0, 12, 21].includes(Number(l.dph))) vat.append(el('option', { value: l.dph, textContent: `${l.dph} %` }));
+    vat.value = l.dph ?? '';
+    const fields = {};
+    const cells = PRICE_FIELDS.map(([key, label]) => {
+      const f = el('input', { type: 'text', inputMode: 'decimal', id: `f-${key}-${l.k}` });
+      f.setAttribute('aria-label', `${l.nazev} – ${label}`);
+      f.addEventListener('input', () => { l.src = { pole: key, hodnota: f.value }; recalc(); renderSouhrn(); });
+      fields[key] = f;
+      return el('div', {}, el('label', { htmlFor: f.id, textContent: label }), f);
+    });
+    // Jedno pole je „zdroj“ (to, které jsi vyplnil naposledy); ostatní se z něj dopočítají.
+    recalc = () => {
+      const r = l.dph === '' || l.dph == null ? null : Number(l.dph);
+      const u = unitPrice(l), q = Number(l.ks) || 0;
+      const vals = { kb: u, ks: u == null || r == null ? null : u * (1 + r / 100), cb: u == null ? null : u * q, cs: u == null || r == null ? null : u * q * (1 + r / 100) };
+      for (const [key] of PRICE_FIELDS) {
+        const f = fields[key];
+        f.disabled = r == null && (key === 'ks' || key === 'cs');
+        f.placeholder = f.disabled ? 'zvol DPH' : key === 'kb' && z.posledniCena != null ? `minule ${fmtNum(z.posledniCena)}` : '';
+        if (l.src?.pole === key && !f.disabled) { if (f.value !== l.src.hodnota) f.value = l.src.hodnota; }
+        else f.value = vals[key] == null ? '' : fmtNum(vals[key]);
+      }
+    };
+    vat.addEventListener('change', () => { l.dph = vat.value; recalc(); renderSouhrn(); });
+    extra = el('div', { className: 'extra' }, el('div', {}, el('label', { htmlFor: vat.id, textContent: 'Sazba DPH' }), vat), ...cells);
+    recalc();
+  }
+  inp.addEventListener('input', () => { l.ks = inp.value; recalc(); renderSouhrn(); });
+  return el('div', { className: 'row line' }, el('div', { className: 'grow' }, el('div', { className: 'name', textContent: l.nazev }), el('div', { className: 'sub', textContent: sub })), inp, del, ...(extra ? [extra] : []));
+}
+const focusLine = (l) => { const i = document.querySelector(`#novy-list input.qty[data-k="${l.k}"]`); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); } };
+function addLine(z) {
+  // Ve výdejce má každé zboží jen jeden řádek; v příjemce může být víckrát (různé ceny).
+  const ex = typ === 'vydej' && lines.find((l) => l.nazev === z.nazev);
+  if (ex) return focusLine(ex);
+  const l = newLine(z.nazev, '', { dph: typ === 'prijem' && z.posledniDph != null ? String(z.posledniDph) : '' });
+  lines.push(l); renderNovy(); focusLine(l);
+}
 function filled() {
-  return Object.entries(qty).filter(([, v]) => v !== '' && (typ === 'inventura' || Number(v) > 0)).map(([nazev, ks]) => ({
-    nazev, ks: Number(ks),
-    ...(typ === 'prijem' ? { cena: cena[nazev] != null ? Math.round(cena[nazev] * 1e4) / 1e4 : '', dph: cena[nazev] != null ? dph[nazev] ?? '' : '' } : {}),
-  }));
+  if (typ === 'inventura') return Object.entries(inv).filter(([, v]) => v !== '').map(([nazev, ks]) => ({ nazev, ks: Number(ks) }));
+  const rows = lines.filter((l) => Number(l.ks) > 0);
+  if (typ === 'vydej') { const m = new Map(); for (const l of rows) m.set(l.nazev, (m.get(l.nazev) ?? 0) + Number(l.ks)); return [...m].map(([nazev, ks]) => ({ nazev, ks })); }
+  return rows.map((l) => { const u = unitPrice(l); return { nazev: l.nazev, ks: Number(l.ks), cena: u != null ? Math.round(u * 1e4) / 1e4 : '', dph: u != null ? l.dph ?? '' : '' }; });
 }
 function renderSouhrn() {
   const f = filled();
@@ -527,7 +664,7 @@ function renderSouhrn() {
   $('#souhrn').textContent = text;
   $('#ulozit').disabled = !f.length;
 }
-function resetForm() { qty = {}; cena = {}; dph = {}; src = {}; nahrazuje = null; koncept = null; $('#poznamka').value = ''; $('#dodavatel').value = ''; $('#duvod').value = 'automat'; $('#datum').value = today(); $('#hledat-novy').value = ''; renderNovy(); }
+function resetForm() { lines = []; inv = {}; nahrazuje = null; koncept = null; $('#poznamka').value = ''; $('#dodavatel').value = ''; $('#duvod').value = 'automat'; $('#datum').value = today(); $('#hledat-novy').value = ''; renderNovy(); }
 
 function renderDoklady() {
   const list = $('#doklady-list'); list.replaceChildren();
@@ -539,7 +676,7 @@ function renderDoklady() {
   // Export bere stejný filtr, jaký je právě nastavený.
   $('#doklady-export').href = 'export/doklady.xlsx?' + new URLSearchParams({ typ: ft, mesic: fm.value, zbozi: fz });
   if (!data.doklady.length) return list.append(el('div', { className: 'empty', textContent: 'Zatím žádné doklady.' }));
-  const docs = data.doklady.filter((d) => (!ft || d.typ === ft) && (!fm.value || d.datum.startsWith(fm.value)) && (!fz || d.polozky.some((p) => match(p.nazev, fz))));
+  const docs = sorted('doklady', data.doklady.filter((d) => (!ft || d.typ === ft) && (!fm.value || d.datum.startsWith(fm.value)) && (!fz || d.polozky.some((p) => match(p.nazev, fz)))));
   if (!docs.length) return list.append(el('div', { className: 'empty', textContent: 'Žádný doklad neodpovídá filtru.' }));
   for (const d of docs) {
     // Při filtru na zboží se vpravo ukazuje jen pohyb toho zboží.
@@ -580,10 +717,8 @@ function renderDoklady() {
   }
 }
 function editDoc(d) {
-  typ = d.typ; nahrazuje = d.id; qty = Object.fromEntries(d.polozky.map((p) => [p.nazev, String(p.ks)]));
-  cena = {};
-  src = Object.fromEntries(d.polozky.filter((p) => p.cena != null).map((p) => [p.nazev, { pole: 'kb', hodnota: String(p.cena).replace('.', ',') }]));
-  dph = Object.fromEntries(d.polozky.map((p) => [p.nazev, p.dph != null ? String(p.dph) : '']));
+  typ = d.typ; nahrazuje = d.id; inv = {};
+  lines = d.polozky.map((p) => newLine(p.nazev, p.ks, { dph: p.dph != null ? String(p.dph) : '', src: p.cena != null ? { pole: 'kb', hodnota: String(p.cena).replace('.', ',') } : null }));
   $('#dodavatel').value = d.dodavatel || '';
   if (d.typ === 'vydej') { renderNovy(); $('#duvod').value = d.duvod || 'automat'; }
   $('#datum').value = d.datum; $('#poznamka').value = d.poznamka; $('#hledat-novy').value = '';
@@ -602,8 +737,37 @@ $('#sync').addEventListener('click', syncNow);
 $('#hledat-novy').addEventListener('input', renderNovy);
 for (const id of ['#f-typ', '#f-mesic']) $(id).addEventListener('change', renderDoklady);
 $('#f-zbozi').addEventListener('input', renderDoklady);
-$('#nakup-vse').addEventListener('change', renderNakup);
-$('#nakup-reset').addEventListener('click', async () => { try { await api('api/nakup', { vse: true }); await load(); } catch (e) { flash(e.message, false); } });
+sortCtl($('#sklad-nastroje'), 'sklad', SORT_SKLAD, renderSklad);
+sortCtl($('#novy-nastroje'), 'inventura', [['název', (z) => z.nazev, 1], ['kusů skladem', (z) => z.sklad, -1]], renderNovy);
+sortCtl($('#doklady-nastroje'), 'doklady', SORT_DOKLADY, renderDoklady);
+sortCtl($('#nakup-nastroje'), 'nakup', SORT_NAKUP, renderNakup);
+$('#vyber-hledat').addEventListener('input', renderVyber);
+$('#vyber-zavrit').addEventListener('click', () => $('#vyber').close());
+$('#vyber').addEventListener('click', (e) => { if (e.target === e.currentTarget) e.currentTarget.close(); });
+$('#novy-pridat').addEventListener('click', () => openVyber('doklad', addLine));
+const focusNakup = (nazev) => { const i = [...document.querySelectorAll('#nakup-list input.qty')].find((x) => x.dataset.nazev === nazev); if (i) { i.scrollIntoView({ block: 'center' }); i.focus(); i.select(); } };
+$('#nakup-pridat').addEventListener('click', () => openVyber('nakup', async (z) => {
+  try {
+    if (!(z.koupit > 0)) { await api('api/nakup', { nazev: z.nazev, ks: z.doporuceno > 0 ? z.doporuceno : 1 }); data = await api('api/stav'); renderNakup(); }
+    focusNakup(z.nazev);
+  } catch (e) { flash(e.message, false); }
+}));
+$('#nakup-smazat').addEventListener('click', async () => {
+  if (!confirm('Opravdu smazat celý nákupní seznam?')) return;
+  try { await api('api/nakup', { vse: true }); await load(); } catch (e) { flash(e.message, false); }
+});
+$('#nakup-navrhnout').addEventListener('click', async () => {
+  const dni = Number($('#cil-dni').value);
+  if (data.zbozi.some((z) => z.koupit > 0) && !confirm('Současný nákupní seznam se nahradí návrhem podle prodejů. Pokračovat?')) return;
+  try {
+    await api('api/nakup', { navrhnout: true, cilDni: dni }); await load();
+    const n = data.zbozi.filter((z) => z.koupit > 0).length;
+    flash(n ? `Seznam je navržený tak, aby zásoba vystačila na ${data.cilDni} dní (položek: ${n}). Počty můžeš upravit.` : `Podle prodejů není třeba nic kupovat – zásoba vystačí na ${data.cilDni} dní.`);
+  } catch (e) { flash(e.message, false); }
+});
+$('#cil-dni').addEventListener('change', async () => {
+  try { await api('api/nastaveni', { cilDni: Number($('#cil-dni').value) }); data = await api('api/stav'); renderNakup(); } catch (e) { flash(e.message, false); }
+});
 $('#duvod').addEventListener('change', renderNovy);
 $('#doplneni-hotova').addEventListener('change', renderDoplneni);
 $('#doplneni-hledat').addEventListener('input', renderDoplneni);
@@ -631,8 +795,9 @@ $('#doplneni-koncept').addEventListener('click', () => {
   const datum = sel.map((r) => r.cas.slice(0, 10)).sort().pop();
   resetForm();
   koncept = { ids: sel.map((r) => r.id), pocet: sel.length, datum, pozn, vraceno: hasPlus && hasMinus ? minus : null };
-  if (hasPlus) { typ = 'vydej'; qty = plus; $('#poznamka').value = pozn; }
-  else { typ = 'prijem'; qty = minus; $('#poznamka').value = 'Vráceno z automatu, ' + pozn.replace('Doplnění automatu, ', ''); }
+  const toLines = (o) => Object.entries(o).map(([n, k]) => newLine(n, k));
+  if (hasPlus) { typ = 'vydej'; lines = toLines(plus); $('#poznamka').value = pozn; }
+  else { typ = 'prijem'; lines = toLines(minus); $('#poznamka').value = 'Vráceno z automatu, ' + pozn.replace('Doplnění automatu, ', ''); }
   $('#datum').value = datum;
   renderNovy();
   $('#koncept').scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -641,9 +806,6 @@ $('#doplneni-ignor').addEventListener('click', async () => {
   const ids = [...vybrana];
   if (!ids.length) return;
   try { await api('api/doplneni', { ids, ignor: true }); vybrana.clear(); await load(); flash(`Označeno jako nepárovat: ${ids.length}.`); } catch (e) { flash(e.message, false); }
-});
-$('#cil-ulozit').addEventListener('click', async () => {
-  try { await api('api/nastaveni', { cilDni: Number($('#cil-dni').value) }); $('#cil-dni').blur(); await load(); } catch (e) { flash(e.message, false); }
 });
 $('#zrusit').addEventListener('click', resetForm);
 $('#ulozit').addEventListener('click', async () => {
@@ -660,7 +822,7 @@ $('#ulozit').addEventListener('click', async () => {
     if (dalsi) {
       // Druhý koncept: zboží, které se z automatu vyndalo víc, než doplnilo. Bez ceny, do průměrné ceny se nepočítá.
       koncept = { ids: dalsi.ids, pocet: dalsi.pocet, vraceno: null, vratka: true };
-      typ = 'prijem'; qty = dalsi.vraceno; $('#datum').value = dalsi.datum; $('#poznamka').value = 'Vráceno z automatu, ' + dalsi.pozn.replace('Doplnění automatu, ', '');
+      typ = 'prijem'; lines = Object.entries(dalsi.vraceno).map(([n, k]) => newLine(n, k)); $('#datum').value = dalsi.datum; $('#poznamka').value = 'Vráceno z automatu, ' + dalsi.pozn.replace('Doplnění automatu, ', '');
       renderNovy();
       flash(`Doklad ${r.id} je uložený. Zbývá zboží vyndané z automatu: pokud se vrátilo do skladu, ulož tuto příjemku, jinak dej Zrušit koncept.`);
       return;
@@ -711,18 +873,13 @@ $('#import').addEventListener('change', async (ev) => {
     if (nove.length && !confirm(`Tohle zboží ve skladu ještě není a přidám ho:\n${nove.join('\n')}\n\nPokračovat?`)) return;
     for (const n of nove) { await api('api/zbozi', { nazev: n }); znam.set(klic(n), n.slice(0, 80)); }
     if (nove.length) data = await api('api/stav');
-    typ = 'prijem'; qty = {}; cena = {}; dph = {}; src = {}; nahrazuje = null; koncept = null;
-    for (const x of nacist) {
-      const n = znam.get(klic(x.nazev));
-      qty[n] = String((Number(qty[n]) || 0) + x.ks);
-      dph[n] = x.d == null ? '' : String(x.d);
-      // Cena s DPH má přednost (je přesně to, co je na účtence); bez sazby DPH se použije cena bez DPH.
-      if (x.s != null && x.d != null) src[n] = { pole: 'ks', hodnota: fmtNum(x.s) };
-      else if (x.b != null) src[n] = { pole: 'kb', hodnota: fmtNum(x.b) };
-    }
+    typ = 'prijem'; inv = {}; nahrazuje = null; koncept = null;
+    // Každý řádek souboru je jeden řádek příjemky. Cena s DPH má přednost (je přesně to, co je na účtence); bez sazby DPH se použije cena bez DPH.
+    lines = nacist.map((x) => newLine(znam.get(klic(x.nazev)), x.ks, { dph: x.d == null ? '' : String(x.d),
+      src: x.s != null && x.d != null ? { pole: 'ks', hodnota: fmtNum(x.s) } : x.b != null ? { pole: 'kb', hodnota: fmtNum(x.b) } : null }));
     $('#hledat-novy').value = '';
     renderNovy();
-    const bezCeny = nacist.filter((x) => !src[znam.get(klic(x.nazev))]).length;
+    const bezCeny = lines.filter((l) => !l.src).length;
     flash(`Načteno ${nacist.length} položek ze souboru${bezCeny ? `, z toho ${bezCeny} bez ceny` : ''}. Zkontroluj je a ulož doklad.`);
   } catch (e) { flash(e.message, false); }
 });

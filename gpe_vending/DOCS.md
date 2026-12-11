@@ -70,8 +70,9 @@ Seznam zboží se bere z automatu (tlačítkem „Načíst teď“ ho stáhneš 
 kolik kusů v automatu chybí. Data jsou v souboru `sklad.json` ve složce nastavení doplňku
 (`addon_configs`), jsou součástí zálohy doplňku a jdou stáhnout jako CSV.
 
-**Nákup** – nákupní seznam. Doplněk si ukládá prodeje po dnech a počítá, kolik kusů se čeho prodá za den.
-Doporučí dokoupit tolik, aby sklad spolu s obsahem automatu vystačil na zvolený počet dní (výchozí 14).
+**Nákup** – nákupní seznam. Položky přidáváš tlačítkem „Přidat položku“, nebo si necháš seznam navrhnout:
+doplněk si ukládá prodeje po dnech, počítá, kolik kusů se čeho prodá za den, a navrhne dokoupit tolik,
+aby sklad spolu s obsahem automatu vystačil na zvolený počet dní (výchozí 14). Co naskladníš příjemkou, ze seznamu zmizí.
 Dokud není aspoň týden vlastní historie, počítá se z prodejů za tento měsíc (pokud je zapnutý senzor
 „Tržba tento měsíc“), jinak z toho, co je k dispozici.
 
