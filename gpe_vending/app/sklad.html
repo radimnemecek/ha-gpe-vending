@@ -144,6 +144,8 @@
   /* Údaje pod názvem zboží: popisek nad hodnotou */
   .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px 12px; margin-top: 8px; }
   .line > .stats { flex: 0 0 100%; margin-top: 0; }
+  /* Na širší obrazovce údaje vedle sebe podle obsahu, bez zalamování hodnot. */
+  @media (min-width: 640px) { .stats { display: flex; flex-wrap: wrap; gap: 8px 32px; } .stats div { min-width: 104px; } .stats b { white-space: nowrap; } }
   .stats div { font-size: 12px; line-height: 1.35; color: var(--muted); }
   .stats b { display: block; font-size: 14px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
   .stats b.neg { color: var(--bad); } .stats b.plus { color: var(--ok); }
