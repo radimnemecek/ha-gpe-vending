@@ -213,7 +213,7 @@ function buildState(m, stock, salesByPeriod) {
     };
   }
   const inMachine = stock.items.filter((i) => i.inMachine);
-  const isLow = (i) => i.current === 0 || i.pct <= lowPct || (i.critical > 0 && i.current <= i.critical);
+  const isLow = (i) => i.current === 0 || i.pct <= lowPct || (i.critical > 0 && i.critical < i.max && i.current <= i.critical);
   const low = inMachine.filter(isLow).sort((a, b) => a.pct - b.pct);
   const empty = inMachine.filter((i) => i.current === 0);
 

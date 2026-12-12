@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.6
+- Oprava opakovaných notifikací „Automat – dochází“: portál občas vykreslí tabulku hlídání posunutou a doplněk pak přečetl kritické množství jako nesmysl (např. „3 / 5“ jako 35). Senzor „Docházející položky“ pak skákal mezi 2 a 44 položkami a každý skok nahoru poslal notifikaci i bez nákupu. Kritické množství se teď bere jen jako čisté číslo a jen když je menší než kapacita.
+
 ## 0.11.5
 - Oprava prodejů: předvolby portálu („Dnes“, „Tento týden“, „Tento měsíc“) končí o hodinu dřív (portál počítá „teď“ v UTC), takže chyběly prodeje z poslední hodiny. Doplněk teď zadává vlastní interval v českém čase. Na portálu proto po stažení zůstane nastavený „Vlastní interval“.
 

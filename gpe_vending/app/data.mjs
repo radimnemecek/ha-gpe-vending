@@ -81,19 +81,22 @@ export async function getStock(page, machineId) {
   const t = await readTable(page, 'Současný stav');
   const col = (n) => t.headers.indexOf(n);
   const [cName, cState, cCrit] = [col('Název zboží'), col('Současný stav'), col('Kritické množství')];
+  // Kritické množství jen jako čisté číslo. Portál občas vykreslí tabulku posunutou a v buňce je „3 / 5“,
+  // z čehož by num() udělalo 35 a skoro všechno by vypadalo jako docházející.
+  const crit = (s) => (/^\d+$/.test(String(s ?? '').trim()) ? Number(s) : null);
 
   const items = [];
   for (const r of t.rows) {
     const name = r[cName];
     if (!name) continue;
     const m = (r[cState] || '').match(/(\d+)\s*\/\s*(\d+)/);
-    if (!m) { items.push({ name, current: null, max: null, missing: null, pct: null, critical: num(r[cCrit]), inMachine: false }); continue; }
+    if (!m) { items.push({ name, current: null, max: null, missing: null, pct: null, critical: crit(r[cCrit]), inMachine: false }); continue; }
     const current = Number(m[1]), max = Number(m[2]);
     items.push({
       name, current, max,
       missing: max - current,
       pct: max ? Math.round((current / max) * 100) : null,
-      critical: num(r[cCrit]),
+      critical: crit(r[cCrit]),
       inMachine: true,
     });
   }
