@@ -174,6 +174,52 @@ export async function setSalesInterval(page, label) {
   if (now !== label) throw new Error(`Nepodařilo se nastavit interval „${label}“ (je „${now}“).`);
 }
 
+// Předvolby portálu („Dnes“, „Tento týden“…) končí o hodinu dřív – server počítá „teď“ v UTC, ale prodeje
+// eviduje v českém čase. Proto se tyto intervaly zadávají jako „Vlastní interval“ s místním časem.
+const pad = (n) => String(n).padStart(2, '0');
+const fmtD = (d) => `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+const fmtT = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const dayStart = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x; };
+const CUSTOM = {
+  'Dnes': (now) => [dayStart(now), now],
+  'Včera': (now) => { const f = dayStart(now); f.setDate(f.getDate() - 1); return [f, dayStart(now)]; },
+  'Tento týden': (now) => { const f = dayStart(now); f.setDate(f.getDate() - ((f.getDay() + 6) % 7)); return [f, now]; },
+  'Tento měsíc': (now) => { const f = dayStart(now); f.setDate(1); return [f, now]; },
+};
+
+/** Text rozsahu pod filtrem, např. „12.12.2026 00:00 - 12.12.2026 10:54 ~~ …“. */
+const rangeText = (page) => page.evaluate(() => [...document.querySelectorAll('*')]
+  .map((e) => (e.childNodes.length === 1 && e.firstChild.nodeType === 3 ? e.textContent.trim() : ''))
+  .find((s) => /^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2} - /.test(s)) || '');
+
+async function setCustomRange(page, from, to) {
+  const want = `${fmtD(from)} ${fmtT(from)} - ${fmtD(to)} ${fmtT(to)}`;
+  if ((await currentInterval(page)) === 'Vlastní interval' && (await rangeText(page)).startsWith(want)) return;
+  const before = await readTable(page, 'Název zboží');
+  if ((await currentInterval(page)) !== 'Vlastní interval') {
+    await intervalControl(page).locator('.mud-input').click();
+    await page.locator('.mud-popover-open .mud-list-item').filter({ hasText: /^\s*Vlastní interval\s*$/ }).first().click({ timeout: 10_000 });
+    await page.waitForTimeout(800);
+  }
+  // Dialog „Intervaly k porovnání“ se otevírá ikonou kalendáře vpravo v poli intervalu.
+  if (!(await page.locator('.mud-dialog').count())) {
+    await page.locator('button').filter({ has: page.locator('svg path[d^="M12,22H5"]') }).first().click();
+  }
+  const dlg = page.locator('.mud-dialog');
+  await dlg.waitFor({ timeout: 10_000 });
+  const inputs = dlg.locator('input[type=text]');
+  const vals = [fmtD(from), fmtT(from), fmtD(to), fmtT(to)];
+  for (let i = 0; i < 4; i++) { await inputs.nth(i).fill(vals[i]); await inputs.nth(i).press('Tab'); await page.waitForTimeout(150); }
+  await dlg.getByRole('button', { name: 'OK' }).click();
+  await dlg.waitFor({ state: 'detached', timeout: 10_000 }).catch(() => {});
+  await page.waitForLoadState('networkidle', { timeout: 15_000 }).catch(() => {});
+  await page.waitForFunction((prev) => [...document.querySelectorAll('table tbody')].map((b) => b.innerText).join('|') !== prev,
+    before?.rows.flat().join('\t') ?? '', { timeout: 8_000 }).catch(() => {});
+  await page.waitForTimeout(1500);
+  const got = await rangeText(page);
+  if (!got.startsWith(want)) throw new Error(`Nepodařilo se nastavit vlastní interval ${want} (je „${got}“).`);
+}
+
 /** Dnešní prodeje – zkratka pro getSales(page, 'Dnes'). */
 export const getTodaySales = (page) => getSales(page, 'Dnes');
 
@@ -195,7 +241,8 @@ export async function getSalesMulti(page, intervals) {
   await page.waitForTimeout(2000);
   const out = {};
   for (const interval of intervals) {
-    await setSalesInterval(page, interval);
+    if (CUSTOM[interval]) await setCustomRange(page, ...CUSTOM[interval](new Date()));
+    else await setSalesInterval(page, interval);
     out[interval] = parseSales(await readTable(page, 'Název zboží'), interval);
   }
   return out;

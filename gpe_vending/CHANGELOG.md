@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.11.5
+- Oprava prodejů: předvolby portálu („Dnes“, „Tento týden“, „Tento měsíc“) končí o hodinu dřív (portál počítá „teď“ v UTC), takže chyběly prodeje z poslední hodiny. Doplněk teď zadává vlastní interval v českém čase. Na portálu proto po stažení zůstane nastavený „Vlastní interval“.
+
 ## 0.11.4
 - Obsah automatu se čte ze záložky „Zboží“ u automatu (všechny pozice), ne jen z „Hlídání naplnění“. Dřív chybělo zboží, které nemá v portálu zapnuté hlídání (např. Hobžovy brambůrky, Alaska, Pocky, DrWitt) – ve skladu se ukazovalo „není“ a nepočítalo se do zaplnění ani do upozornění, že dochází.
 
